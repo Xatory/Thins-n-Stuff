@@ -1,0 +1,10 @@
+{
+  "name": "things-n-stuff",
+  "version": "0.0.0",
+  "license": "MIT",
+  "private": true,
+  "workspaces": [
+    "ui"
+  ],
+  "packageManager": "yarn@4.18.0"
+}

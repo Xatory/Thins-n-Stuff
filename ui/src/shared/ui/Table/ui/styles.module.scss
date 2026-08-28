@@ -1,0 +1,20 @@
+.table {
+  display: grid;
+}
+
+@mixin commonCell {
+  overflow-x: hidden;
+  text-overflow: ellipsis;
+  outline-color: var(--table-border-color, var(--secondary-bg, gray));
+  outline-width: var(--table-border-width, 1px);
+  outline-style: var(--table-border-style, solid);
+}
+
+.headerCell {
+  @include commonCell;
+  background: var(--table-header-bg, var(--primary-bg, gray));
+}
+
+.cell {
+  @include commonCell;
+}
