@@ -1,0 +1,7 @@
+.git
+.zcode
+node_modules
+server/dist
+ui/dist
+data
+db.sqbpro

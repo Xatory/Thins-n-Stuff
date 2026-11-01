@@ -49,6 +49,19 @@ npm start       # http://localhost:3000 — сервер раздаёт UI и AP
 
 Порт: env `PORT` (по умолчанию 3000).
 
+## Запуск в Docker
+
+Один контейнер: multi-stage сборка (`server` + `ui`) и один процесс, который раздаёт API и собранный UI вместе.
+
+```bash
+docker compose up -d --build   # http://localhost:3000
+```
+
+- Данные монтируются из `./data` — та же база и фото, что и при локальном запуске.
+- Бэкап из контейнера: `docker compose exec app npm run backup` (попадёт в `data/backups/` на хосте).
+- Порт снаружи меняется в `compose.yaml` (левая часть `«3000:3000»`).
+- Healthcheck — по `GET /api/health`.
+
 ## Данные и бэкапы
 
 Всё хранится в каталоге `data/` (в git не входит):
