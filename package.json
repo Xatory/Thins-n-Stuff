@@ -4,7 +4,19 @@
   "license": "MIT",
   "private": true,
   "workspaces": [
+    "server",
     "ui"
   ],
-  "packageManager": "npm@10.9.9"
+  "packageManager": "npm@10.9.9",
+  "scripts": {
+    "dev": "concurrently -n server,ui -c blue,magenta \"npm:dev:server\" \"npm:dev:ui\"",
+    "dev:server": "npm run dev -w server",
+    "dev:ui": "npm run dev -w ui",
+    "build": "npm run build -w server && npm run build -w ui",
+    "start": "npm run start -w server",
+    "lint": "npm run lint -w ui"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1"
+  }
 }

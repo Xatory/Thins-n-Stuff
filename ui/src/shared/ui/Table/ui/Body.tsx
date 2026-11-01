@@ -9,7 +9,7 @@ export type BodyProps<Row extends object> = {
 export const Body = <Row extends object>({ rows, columns }: BodyProps<Row>) => {
 
   return rows.flatMap((row, rowIndex) => columns.map((column, colIndex) => (
-    <div className={classes.cell}>
+    <div key={`${rowIndex}:${colIndex}`} className={classes.cell}>
       {column.render
         ? column.render({ row, colIndex, rowIndex })
         : (

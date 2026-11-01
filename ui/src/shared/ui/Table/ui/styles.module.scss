@@ -5,7 +5,10 @@
 @mixin commonCell {
   overflow-x: hidden;
   text-overflow: ellipsis;
-  outline-color: var(--table-border-color, var(--secondary-bg, gray));
+  white-space: nowrap;
+  min-width: 0;
+  padding: 8px 10px;
+  outline-color: var(--table-border-color, var(--border, gray));
   outline-width: var(--table-border-width, 1px);
   outline-style: var(--table-border-style, solid);
 }
@@ -13,8 +16,10 @@
 .headerCell {
   @include commonCell;
   background: var(--table-header-bg, var(--primary-bg, gray));
+  font-weight: 600;
 }
 
 .cell {
   @include commonCell;
+  background: var(--surface);
 }
