@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { useForm } from 'react-hook-form'
 import { api, type Thing } from '../../../shared/api'
 import { resizeImage } from '../../../shared/lib/resizeImage'
 import classes from './styles.module.scss'
@@ -10,26 +11,44 @@ type PendingPhoto = {
   url: string;
 };
 
+type FormValues = {
+  storedIn: string;
+  name: string;
+  description: string;
+};
+
 let photoSeq = 0;
 
 export const BatchAdd = () => {
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
 
-  const [storedIn, setStoredIn] = useState(() => {
-    const pre = searchParams.get('storedIn')
-    return pre && Number.isInteger(Number(pre)) ? pre : 'none'
+  const {
+    register,
+    handleSubmit,
+    reset,
+    getValues,
+    setFocus,
+    setError: setFormError,
+    formState: { errors, isSubmitting },
+  } = useForm<FormValues>({
+    defaultValues: {
+      // предвыбор контейнера из ?storedIn=
+      storedIn: (() => {
+        const pre = searchParams.get('storedIn')
+        return pre && Number.isInteger(Number(pre)) ? pre : 'none'
+      })(),
+      name: '',
+      description: '',
+    },
   })
+
   const [containers, setContainers] = useState<Thing[]>([])
   const [photos, setPhotos] = useState<PendingPhoto[]>([])
-  const [name, setName] = useState('')
-  const [description, setDescription] = useState('')
   const [addingPhotos, setAddingPhotos] = useState(false)
-  const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState<{ id: number; name: string }[]>([])
 
-  const nameInputRef = useRef<HTMLInputElement>(null)
   const photosRef = useRef<PendingPhoto[]>([])
 
   useEffect(() => {
@@ -71,19 +90,11 @@ export const BatchAdd = () => {
   const resetForNext = (keptPhotos: PendingPhoto[]) => {
     for (const p of keptPhotos) URL.revokeObjectURL(p.url)
     setPhotos([])
-    setName('')
-    setDescription('')
-    nameInputRef.current?.focus()
+    reset({ name: '', description: '', storedIn: getValues('storedIn') })
+    setFocus('name')
   }
 
-  const onSave = async (e: FormEvent) => {
-    e.preventDefault()
-    if (!name.trim()) {
-      setError('Укажите название')
-      return
-    }
-    setSaving(true)
-    setError(null)
+  const onSave = handleSubmit(async ({ name, description, storedIn }) => {
     try {
       const thing = await api.createThing({
         name: name.trim(),
@@ -101,21 +112,22 @@ export const BatchAdd = () => {
       }
       setSaved((prev) => [{ id: thing.id, name: thing.name }, ...prev])
       resetForNext(photos)
-      if (uploadError) setError(uploadError)
+      if (uploadError) setFormError('root', { message: uploadError })
     } catch (err) {
       // вещь не создана — фото и поля оставляем для повторной попытки
-      setError((err as Error).message)
-    } finally {
-      setSaving(false)
+      setFormError('root', { message: (err as Error).message })
     }
-  }
+  })
 
   const onFinish = () => {
+    const { storedIn } = getValues()
     navigate(storedIn === 'none' ? '/' : `/things/${storedIn}`)
   }
 
+  const formError = error ?? errors.name?.message ?? errors.root?.message
+
   return (
-    <form className={classes.page} onSubmit={onSave}>
+    <form className={classes.page} onSubmit={onSave} noValidate>
       <h1 className={classes.title}>Пакетное добавление</h1>
 
       {saved.length > 0 && (
@@ -129,15 +141,11 @@ export const BatchAdd = () => {
         </div>
       )}
 
-      {error && <div className={classes.error}>{error}</div>}
+      {formError && <div className={classes.error}>{formError}</div>}
 
       <label className={classes.field}>
         Контейнер
-        <select
-          className="input"
-          value={storedIn}
-          onChange={(e) => setStoredIn(e.target.value)}
-        >
+        <select className="input" {...register('storedIn')}>
           <option value="none">— не в контейнере —</option>
           {containers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
@@ -177,27 +185,23 @@ export const BatchAdd = () => {
       <label className={classes.field}>
         Название
         <input
-          ref={nameInputRef}
           className="input"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
+          {...register('name', {
+            required: 'Укажите название',
+            validate: (v) => v.trim() !== '' || 'Укажите название',
+          })}
           placeholder="Что на фото?"
         />
       </label>
 
       <label className={classes.field}>
         Описание (необязательно)
-        <textarea
-          className="input"
-          rows={2}
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-        />
+        <textarea className="input" rows={2} {...register('description')} />
       </label>
 
       <div className={classes.buttons}>
-        <button className="button" type="submit" disabled={saving || addingPhotos}>
-          {saving ? 'Сохранение…' : 'Сохранить и продолжить'}
+        <button className="button" type="submit" disabled={isSubmitting || addingPhotos}>
+          {isSubmitting ? 'Сохранение…' : 'Сохранить и продолжить'}
         </button>
         <button className="button buttonGhost" type="button" onClick={onFinish}>
           Завершить

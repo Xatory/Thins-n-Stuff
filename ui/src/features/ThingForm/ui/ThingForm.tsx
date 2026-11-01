@@ -1,7 +1,15 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useForm, useWatch } from 'react-hook-form'
 import { api, type Thing } from '../../../shared/api'
 import classes from './styles.module.scss'
+
+type FormValues = {
+  name: string
+  description: string
+  isContainer: boolean
+  storedIn: string
+}
 
 export const ThingForm = () => {
   const { id } = useParams()
@@ -10,19 +18,30 @@ export const ThingForm = () => {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
 
-  const [name, setName] = useState('')
-  const [description, setDescription] = useState('')
-  const [isContainer, setIsContainer] = useState(false)
-  // при создании — предвыбор контейнера из ?storedIn=
-  const [storedIn, setStoredIn] = useState(() => {
-    if (editing) return 'none'
-    const pre = searchParams.get('storedIn')
-    return pre && Number.isInteger(Number(pre)) ? pre : 'none'
-  })
   const [containers, setContainers] = useState<Thing[]>([])
   const [error, setError] = useState<string | null>(null)
-  const [saving, setSaving] = useState(false)
   const [loading, setLoading] = useState(editing)
+
+  const {
+    register,
+    handleSubmit,
+    reset,
+    control,
+    setError: setFormError,
+    formState: { errors, isSubmitting },
+  } = useForm<FormValues>({
+    defaultValues: {
+      name: '',
+      description: '',
+      isContainer: false,
+      // при создании — предвыбор контейнера из ?storedIn=
+      storedIn: (() => {
+        if (editing) return 'none'
+        const pre = searchParams.get('storedIn')
+        return pre && Number.isInteger(Number(pre)) ? pre : 'none'
+      })(),
+    },
+  })
 
   useEffect(() => {
     api.listThings({ container: 'only', sort: 'name' })
@@ -34,56 +53,50 @@ export const ThingForm = () => {
     if (!editing) return
     api.getThing(thingId)
       .then(({ thing }) => {
-        setName(thing.name)
-        setDescription(thing.description)
-        setIsContainer(thing.isContainer)
-        setStoredIn(thing.storedIn === null ? 'none' : String(thing.storedIn))
+        reset({
+          name: thing.name,
+          description: thing.description,
+          isContainer: thing.isContainer,
+          storedIn: thing.storedIn === null ? 'none' : String(thing.storedIn),
+        })
       })
       .catch((e: Error) => setError(e.message))
       .finally(() => setLoading(false))
-  }, [editing, thingId])
+  }, [editing, thingId, reset])
 
-  const onSubmit = async (e: FormEvent) => {
-    e.preventDefault()
-    if (!name.trim()) {
-      setError('Укажите название')
-      return
-    }
-    setSaving(true)
-    setError(null)
-    const input = {
-      name: name.trim(),
-      description,
-      isContainer,
-      storedIn: storedIn === 'none' ? null : Number(storedIn),
-    }
+  const storedIn = useWatch({ control, name: 'storedIn' })
+
+  const onSubmit = handleSubmit(async ({ name, description, isContainer, storedIn }) => {
     try {
       const saved = editing
-        ? await api.updateThing(thingId, input)
-        : await api.createThing(input)
+        ? await api.updateThing(thingId, { name: name.trim(), description, isContainer, storedIn: storedIn === 'none' ? null : Number(storedIn) })
+        : await api.createThing({ name: name.trim(), description, isContainer, storedIn: storedIn === 'none' ? null : Number(storedIn) })
       navigate(`/things/${saved.id}`)
     } catch (err) {
-      setError((err as Error).message)
-      setSaving(false)
+      setFormError('root', { message: (err as Error).message })
     }
-  }
+  })
 
   if (loading) {
     return <div className={classes.status}>Загрузка…</div>
   }
 
+  const formError = error ?? errors.name?.message ?? errors.root?.message
+
   return (
-    <form className={classes.form} onSubmit={onSubmit}>
+    <form className={classes.form} onSubmit={onSubmit} noValidate>
       <h1 className={classes.title}>{editing ? 'Редактирование' : 'Новая вещь'}</h1>
 
-      {error && <div className={classes.error}>{error}</div>}
+      {formError && <div className={classes.error}>{formError}</div>}
 
       <label className={classes.field}>
         Название
         <input
           className="input"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
+          {...register('name', {
+            required: 'Укажите название',
+            validate: (v) => v.trim() !== '' || 'Укажите название',
+          })}
           autoFocus
           placeholder="Например: дрель, коробка с болтами…"
         />
@@ -94,28 +107,19 @@ export const ThingForm = () => {
         <textarea
           className="input"
           rows={4}
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
+          {...register('description')}
           placeholder="Модель, характеристики, примечания…"
         />
       </label>
 
       <label className={classes.checkRow}>
-        <input
-          type="checkbox"
-          checked={isContainer}
-          onChange={(e) => setIsContainer(e.target.checked)}
-        />
+        <input type="checkbox" {...register('isContainer')} />
         Это контейнер — может хранить другие вещи
       </label>
 
       <label className={classes.field}>
         Хранится в
-        <select
-          className="input"
-          value={storedIn}
-          onChange={(e) => setStoredIn(e.target.value)}
-        >
+        <select className="input" {...register('storedIn')}>
           <option value="none">— не в контейнере —</option>
           {containers
             .filter((c) => c.id !== thingId)
@@ -126,8 +130,8 @@ export const ThingForm = () => {
       </label>
 
       <div className={classes.buttons}>
-        <button className="button" type="submit" disabled={saving}>
-          {saving ? 'Сохранение…' : 'Сохранить'}
+        <button className="button" type="submit" disabled={isSubmitting}>
+          {isSubmitting ? 'Сохранение…' : 'Сохранить'}
         </button>
         <button
           className="button buttonGhost"
