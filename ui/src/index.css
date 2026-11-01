@@ -1,5 +1,7 @@
 html, body {
   margin: 0;
+  /* отключаем прокрутку за пределы страницы: резину на iOS и pull-to-refresh на Android */
+  overscroll-behavior: none;
 }
 
 body {

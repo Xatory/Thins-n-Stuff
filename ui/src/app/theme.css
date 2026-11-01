@@ -17,6 +17,8 @@
 /* общие контролы форм */
 .input {
   font: inherit;
+  /* iOS Safari приближает страницу при фокусе, если шрифт поля < 16px */
+  font-size: 16px;
   color: inherit;
   padding: 9px 12px;
   border: 1px solid var(--border);
@@ -24,6 +26,7 @@
   background: var(--surface);
   width: 100%;
   box-sizing: border-box;
+  touch-action: manipulation;
 }
 
 .button {
@@ -37,6 +40,7 @@
   padding: 9px 16px;
   cursor: pointer;
   text-decoration: none;
+  touch-action: manipulation;
 }
 
 .button:disabled {

@@ -59,9 +59,14 @@ npm start       # http://localhost:3000 — сервер раздаёт UI и AP
 Бэкап:
 
 ```bash
+npm run backup   # data/backups/<дата-время>/: снимок БД (VACUUM INTO, без остановки сервера) + копия photos/
+```
+
+Альтернативы, если есть `sqlite3`:
+
+```bash
 sqlite3 data/db.db ".backup 'backup.db'"   # или просто скопировать файлы
 sqlite3 data/db.db .dump > backup.sql       # SQL-дамп
-cp -r data/photos /куда-угодно/
 ```
 
 Расположение каталога данных можно переопределить env `DATA_DIR`.
