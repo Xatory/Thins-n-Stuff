@@ -99,7 +99,10 @@ export const ThingDetails = () => {
       <div className={classes.actions}>
         <Link className="button" to={`/things/${thing.id}/edit`}>Редактировать</Link>
         {thing.isContainer && (
-          <Link className="button buttonGhost" to={`/things/new?storedIn=${thing.id}`}>＋ Добавить внутрь</Link>
+          <>
+            <Link className="button buttonGhost" to={`/things/new?storedIn=${thing.id}`}>＋ Добавить внутрь</Link>
+            <Link className="button buttonGhost" to={`/batch?storedIn=${thing.id}`}>Пакетное добавление</Link>
+          </>
         )}
         <button className="button buttonDanger" onClick={onDelete}>Удалить</button>
       </div>

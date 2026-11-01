@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api, type Thing } from '../../../shared/api'
 import classes from './styles.module.scss'
 
@@ -137,6 +137,13 @@ export const ThingForm = () => {
           Отмена
         </button>
       </div>
+
+      {!editing && (
+        <div className={classes.batchHint}>
+          Нужно добавить несколько вещей подряд?{' '}
+          <Link to={`/batch${storedIn !== 'none' ? `?storedIn=${storedIn}` : ''}`}>Пакетный режим →</Link>
+        </div>
+      )}
     </form>
   )
 }

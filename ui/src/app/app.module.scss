@@ -16,11 +16,27 @@
   background: var(--header-bg);
 }
 
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .brand {
   color: #fff;
   text-decoration: none;
   font-weight: 700;
   font-size: 18px;
+}
+
+.batchButton {
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  text-decoration: none;
+  border-radius: var(--radius);
+  padding: 8px 12px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .addButton {
@@ -45,5 +61,9 @@
 @media (max-width: 720px) {
   .main {
     padding: 12px;
+  }
+
+  .brand {
+    font-size: 16px;
   }
 }

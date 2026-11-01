@@ -30,6 +30,16 @@
   margin-top: 8px;
 }
 
+.batchHint {
+  margin-top: 16px;
+  font-size: 14px;
+  color: var(--text-muted);
+
+  a {
+    color: var(--accent);
+  }
+}
+
 .status {
   padding: 40px 16px;
   text-align: center;
