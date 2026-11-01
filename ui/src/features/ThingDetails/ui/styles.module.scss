@@ -7,7 +7,7 @@
 .error {
   padding: 16px;
   border-radius: var(--radius);
-  background: rgba(192, 57, 43, 0.08);
+  background: var(--danger-bg);
   color: var(--danger);
 }
 
@@ -110,8 +110,8 @@
   height: 26px;
   border: none;
   border-radius: 50%;
-  background: rgba(0, 0, 0, 0.55);
-  color: #fff;
+  background: var(--overlay-bg);
+  color: var(--overlay-text);
   font-size: 13px;
   cursor: pointer;
 }
@@ -182,7 +182,7 @@
   position: fixed;
   inset: 0;
   z-index: 100;
-  background: rgba(0, 0, 0, 0.88);
+  background: var(--lightbox-bg);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -201,8 +201,8 @@
   right: 14px;
   border: none;
   border-radius: var(--radius);
-  background: rgba(255, 255, 255, 0.15);
-  color: #fff;
+  background: var(--lightbox-button-bg);
+  color: var(--overlay-text);
   font: inherit;
   font-weight: 600;
   padding: 8px 14px;

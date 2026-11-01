@@ -1,16 +1,33 @@
 :root {
-  --primary-bg: rgba(255, 187, 0, 0.555);
-  --secondary-bg: rgba(155, 132, 218, 0.644);
-
+  /* базовая палитра */
   --bg: #f5f5f8;
   --surface: #ffffff;
   --text: #1d1d24;
   --text-muted: #6c6c78;
   --border: #e3e3ea;
+
+  /* акценты и ошибки */
   --accent: #5b4fc0;
   --accent-text: #ffffff;
   --danger: #c0392b;
-  --header-bg: #26203d;
+  --danger-bg: rgba(192, 57, 43, 0.08);
+
+  /* шапка */
+  --header-bg: #733690;
+  --header-text: #ffffff;
+  --header-button-bg: rgba(255, 255, 255, 0.14);
+
+  /* таблица и бейджи */
+  --primary-bg: #E29E8E;
+  --secondary-bg: rgba(155, 132, 218, 0.644);
+
+  /* фото: подложки и полноэкранный просмотр */
+  --overlay-bg: rgba(0, 0, 0, 0.55);
+  --overlay-text: #ffffff;
+  --lightbox-bg: rgba(0, 0, 0, 0.88);
+  --lightbox-button-bg: rgba(255, 255, 255, 0.15);
+
+  /* форма */
   --radius: 10px;
 }
 

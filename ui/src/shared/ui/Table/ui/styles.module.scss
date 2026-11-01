@@ -8,14 +8,14 @@
   white-space: nowrap;
   min-width: 0;
   padding: 8px 10px;
-  outline-color: var(--table-border-color, var(--border, gray));
+  outline-color: var(--table-border-color, var(--border));
   outline-width: var(--table-border-width, 1px);
   outline-style: var(--table-border-style, solid);
 }
 
 .headerCell {
   @include commonCell;
-  background: var(--table-header-bg, var(--primary-bg, gray));
+  background: var(--table-header-bg, var(--primary-bg));
   font-weight: 600;
 }
 

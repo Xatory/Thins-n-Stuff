@@ -27,7 +27,7 @@
 .error {
   padding: 16px;
   border-radius: var(--radius);
-  background: rgba(192, 57, 43, 0.08);
+  background: var(--danger-bg);
   color: var(--danger);
 }
 
