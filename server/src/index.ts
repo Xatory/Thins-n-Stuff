@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { photosDir, dataDir } from './db.js';
 import { thingsRouter } from './things.js';
 import { photosApi } from './photos.js';
+import { parametersApi } from './parameters.js';
 import { ApiError } from './errors.js';
 
 // src/ и dist/ лежат на одинаковой глубине от корня пакета
@@ -17,6 +18,7 @@ app.use(express.json({ limit: '1mb' }));
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
 app.use('/api/things', thingsRouter);
 app.use('/api', photosApi);
+app.use('/api', parametersApi);
 
 // файлы фото: имена — uuid, содержимое не меняется
 app.use('/photos', express.static(photosDir, { immutable: true, maxAge: '365d', index: false }));

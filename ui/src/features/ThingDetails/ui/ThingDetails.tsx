@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, photoUrl, type Photo, type ThingDetails as Details } from '../../../shared/api'
 import { resizeImage } from '../../../shared/lib/resizeImage'
+import { ParameterSection } from './ParameterSection'
 import classes from './styles.module.scss'
 
 export const ThingDetails = () => {
@@ -143,6 +144,8 @@ export const ThingDetails = () => {
           </label>
         </div>
       </section>
+
+      <ParameterSection thingId={thingId} parameters={data.parameters} onChanged={load} />
 
       {thing.isContainer && (
         <section className={classes.section}>

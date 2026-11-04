@@ -17,9 +17,28 @@ export type Photo = {
   description: string;
 };
 
+export type ParameterValue = {
+  id: number;
+  name: string;
+};
+
+export type Parameter = {
+  id: number;
+  name: string;
+  values: ParameterValue[];
+};
+
+export type ThingParameter = {
+  parameterId: number;
+  parameterName: string;
+  valueId: number;
+  valueName: string;
+};
+
 export type ThingDetails = {
   thing: Thing;
   photos: Photo[];
+  parameters: ThingParameter[];
   children: Thing[];
   ancestors: { id: number; name: string }[];
 };
@@ -37,6 +56,8 @@ export type ListParams = {
   container?: 'all' | 'only';
   sort?: 'id' | 'name';
   order?: 'asc' | 'desc';
+  /** фильтр по параметрам: '<paramId>:<valueId>[,<valueId>…]' */
+  p?: string[];
 };
 
 export const photoUrl = (fileName: string) => `/photos/${fileName}`;

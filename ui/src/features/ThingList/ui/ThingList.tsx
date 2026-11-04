@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { api, photoUrl, type Thing } from '../../../shared/api'
+import { api, photoUrl, type Parameter, type Thing } from '../../../shared/api'
 import { Table, type Column } from '../../../shared/ui'
 import classes from './styles.module.scss'
 
@@ -19,6 +19,10 @@ export const ThingList = () => {
   const [containersOnly, setContainersOnly] = useState(false)
   const [sort, setSort] = useState<SortMode>('new')
   const [containers, setContainers] = useState<Thing[]>([])
+  const [parameters, setParameters] = useState<Parameter[]>([])
+  const [showParams, setShowParams] = useState(false)
+  // parameterId → выбранные valueId; значения одного параметра — ИЛИ, разные параметры — И
+  const [selectedParams, setSelectedParams] = useState<Record<number, number[]>>({})
   // результат привязан к ключу запроса: пока ключи не совпали — идёт загрузка
   const [result, setResult] = useState<{ key: string; things: Thing[]; error: string | null } | null>(null)
 
@@ -34,7 +38,33 @@ export const ThingList = () => {
       .catch(() => setContainers([]))
   }, [])
 
-  const queryKey = JSON.stringify([debounced, container, containersOnly, sort])
+  // словарь параметров для фильтра
+  useEffect(() => {
+    api.listParameters()
+      .then(setParameters)
+      .catch(() => setParameters([]))
+  }, [])
+
+  const paramKey = Object.entries(selectedParams)
+    .filter(([, values]) => values.length > 0)
+    .map(([parameterId, values]) => `${parameterId}:${values.join(',')}`)
+    .join('&')
+  const activeParamCount = Object.values(selectedParams).reduce((n, values) => n + values.length, 0)
+
+  const toggleParamValue = (parameterId: number, valueId: number) => {
+    setSelectedParams((prev) => {
+      const current = prev[parameterId] ?? []
+      const next = current.includes(valueId)
+        ? current.filter((id) => id !== valueId)
+        : [...current, valueId]
+      const copy = { ...prev }
+      if (next.length) copy[parameterId] = next
+      else delete copy[parameterId]
+      return copy
+    })
+  }
+
+  const queryKey = JSON.stringify([debounced, container, containersOnly, sort, paramKey])
 
   useEffect(() => {
     let cancelled = false
@@ -44,6 +74,7 @@ export const ThingList = () => {
       container: containersOnly ? 'only' : 'all',
       sort: sort === 'name' ? 'name' : 'id',
       order: sort === 'new' ? 'desc' : 'asc',
+      p: paramKey ? paramKey.split('&') : undefined,
     })
       .then((rows) => {
         if (!cancelled) setResult({ key: queryKey, things: rows, error: null })
@@ -54,7 +85,7 @@ export const ThingList = () => {
     return () => {
       cancelled = true
     }
-  }, [queryKey, debounced, container, containersOnly, sort])
+  }, [queryKey, debounced, container, containersOnly, sort, paramKey])
 
   const ready = result?.key === queryKey
   const things = ready && result ? result.things : []
@@ -126,14 +157,52 @@ export const ThingList = () => {
           <option value="old">Сначала старые</option>
           <option value="name">По названию</option>
         </select>
+        <button
+          className={`button ${activeParamCount ? '' : 'buttonGhost'}`}
+          onClick={() => setShowParams((v) => !v)}
+        >
+          Параметры{activeParamCount > 0 ? `: ${activeParamCount}` : ''}
+        </button>
       </div>
+
+      {showParams && (
+        <div className={classes.paramPanel}>
+          {parameters.length === 0 && (
+            <div className={classes.paramEmpty}>
+              Параметров пока нет — добавьте их на странице любой вещи
+            </div>
+          )}
+          {parameters.map((parameter) => (
+            <div key={parameter.id} className={classes.paramRow}>
+              <span className={classes.paramLabel}>{parameter.name}</span>
+              <div className={classes.paramValues}>
+                {parameter.values.map((value) => {
+                  const active = (selectedParams[parameter.id] ?? []).includes(value.id)
+                  return (
+                    <button
+                      key={value.id}
+                      className={active ? classes.paramValueActive : classes.paramValue}
+                      onClick={() => toggleParamValue(parameter.id, value.id)}
+                    >{value.name}</button>
+                  )
+                })}
+              </div>
+            </div>
+          ))}
+          {activeParamCount > 0 && (
+            <button className="button buttonGhost" onClick={() => setSelectedParams({})}>
+              Сбросить фильтры
+            </button>
+          )}
+        </div>
+      )}
 
       {loading && <div className={classes.status}>Загрузка…</div>}
       {error && <div className={classes.error}>{error}</div>}
 
       {isEmpty && (
         <div className={classes.status}>
-          {debounced || container !== 'all' || containersOnly
+          {debounced || container !== 'all' || containersOnly || activeParamCount > 0
             ? 'Ничего не найдено — попробуйте изменить фильтры'
             : 'Здесь пока пусто. Добавьте первую вещь кнопкой «＋ Добавить».'}
         </div>

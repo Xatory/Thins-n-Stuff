@@ -148,6 +148,26 @@ thingsRouter.get('/', (req: Request, res: Response) => {
     conditions.push('t.is_container = 1');
   }
 
+  // фильтр по параметрам: повторяющиеся query-параметры p=<paramId>:<valueId>[,<valueId>…]
+  // значения одного параметра — ИЛИ, разные параметры — И
+  const pRaw = (req.query as Record<string, string | string[] | undefined>).p;
+  const pEntries = pRaw === undefined ? [] : Array.isArray(pRaw) ? pRaw : [pRaw];
+  for (const entry of pEntries) {
+    const [paramPart, valuesPart, ...rest] = entry.split(':');
+    if (!paramPart || !valuesPart || rest.length > 0) {
+      throw badRequest('Некорректный фильтр параметров');
+    }
+    const paramId = parseId(paramPart);
+    const valueIds = valuesPart.split(',').map((v) => parseId(v));
+    conditions.push(
+      `EXISTS (
+        SELECT 1 FROM thing_parameters tp
+        WHERE tp.thing_id = t.id AND tp.parameter_id = ? AND tp.value_id IN (${valueIds.map(() => '?').join(',')})
+      )`,
+    );
+    params.push(paramId, ...valueIds);
+  }
+
   const where = conditions.length ? ` WHERE ${conditions.join(' AND ')}` : '';
   const rows = all<ListRow>(LIST_SELECT + where, ...params);
 
@@ -204,11 +224,31 @@ thingsRouter.get('/:id', (req: Request, res: Response) => {
     fileName: p.file_name,
     description: p.description ?? '',
   }));
+  const parameters = all<{
+    parameter_id: number;
+    parameter_name: string;
+    value_id: number;
+    value_name: string;
+  }>(
+    `SELECT tp.parameter_id, p.name AS parameter_name, tp.value_id, pv.name AS value_name
+     FROM thing_parameters tp
+     JOIN parameters p ON p.id = tp.parameter_id
+     JOIN parameter_values pv ON pv.id = tp.value_id
+     WHERE tp.thing_id = ?`,
+    id,
+  ).map((row) => ({
+    parameterId: row.parameter_id,
+    parameterName: row.parameter_name,
+    valueId: row.value_id,
+    valueName: row.value_name,
+  }));
+  // сортировка в JS — COLLATE NOCASE в SQLite не умеет кириллицу
+  parameters.sort((a, b) => a.parameterName.localeCompare(b.parameterName, 'ru'));
   const children = all<ListRow>(
     `${LIST_SELECT} WHERE t.stored_in = ? ORDER BY t.name COLLATE NOCASE`,
     id,
   ).map(toDto);
-  res.json({ thing, photos, children, ancestors: getAncestors(id) });
+  res.json({ thing, photos, parameters, children, ancestors: getAncestors(id) });
 });
 
 thingsRouter.patch('/:id', (req: Request, res: Response) => {

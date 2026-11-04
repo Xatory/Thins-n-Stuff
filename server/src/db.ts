@@ -35,8 +35,33 @@ db.exec(`
     description TEXT DEFAULT ''
   );
 
+  -- словарь параметров и их значений, общий для всех вещей
+  CREATE TABLE IF NOT EXISTS parameters (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE
+  );
+
+  CREATE TABLE IF NOT EXISTS parameter_values (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    parameter_id INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    UNIQUE (parameter_id, name)
+  );
+
+  -- значение параметра у вещи; одно значение на параметр (UNIQUE)
+  CREATE TABLE IF NOT EXISTS thing_parameters (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    thing_id INTEGER NOT NULL,
+    parameter_id INTEGER NOT NULL,
+    value_id INTEGER NOT NULL,
+    UNIQUE (thing_id, parameter_id)
+  );
+
   CREATE INDEX IF NOT EXISTS idx_things_stored_in ON things (stored_in);
   CREATE INDEX IF NOT EXISTS idx_photos_item_id ON photos (item_id);
+  CREATE INDEX IF NOT EXISTS idx_thing_parameters_thing ON thing_parameters (thing_id);
+  CREATE INDEX IF NOT EXISTS idx_thing_parameters_parameter ON thing_parameters (parameter_id);
+  CREATE INDEX IF NOT EXISTS idx_parameter_values_parameter ON parameter_values (parameter_id);
 `);
 
 type SqlParam = null | number | bigint | string | Uint8Array;
