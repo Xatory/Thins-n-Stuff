@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { api, photoUrl, type Photo, type ThingDetails as Details } from '../../../shared/api'
+import { api, photoUrl, type Photo, type Thing, type ThingDetails as Details, type ThingInput } from '../../../shared/api'
 import { resizeImage } from '../../../shared/lib/resizeImage'
+import { InlineEdit } from './InlineEdit'
 import { ParameterSection } from './ParameterSection'
 import classes from './styles.module.scss'
 
@@ -15,6 +16,7 @@ export const ThingDetails = () => {
   const [loadedId, setLoadedId] = useState<number>(0)
   const [busy, setBusy] = useState(false)
   const [lightbox, setLightbox] = useState<Photo | null>(null)
+  const [containers, setContainers] = useState<Thing[]>([])
 
   const load = useCallback(() => {
     api.getThing(thingId)
@@ -33,6 +35,22 @@ export const ThingDetails = () => {
   useEffect(() => {
     load()
   }, [load])
+
+  useEffect(() => {
+    api.listThings({ container: 'only', sort: 'name' })
+      .then((list) => setContainers(list.filter((c) => c.id !== thingId)))
+      .catch(() => setContainers([]))
+  }, [thingId])
+
+  const patchThing = async (patch: Partial<ThingInput>) => {
+    try {
+      await api.updateThing(thingId, patch)
+    } catch (e) {
+      alert((e as Error).message)
+    }
+    // и при ошибке: перечитываем, чтобы контролы вернулись к серверным значениям
+    load()
+  }
 
   const onAddPhotos = async (files: FileList | null) => {
     if (!files?.length) return
@@ -93,12 +111,46 @@ export const ThingDetails = () => {
       </nav>
 
       <div className={classes.titleRow}>
-        <h1 className={classes.title}>{thing.name}</h1>
+        <h1 className={classes.title}>
+          <InlineEdit value={thing.name} onSave={(name) => patchThing({ name })} />
+        </h1>
         {thing.isContainer && <span className={classes.badge}>контейнер</span>}
       </div>
 
+      <p className={classes.description}>
+        <InlineEdit
+          value={thing.description}
+          multiline
+          emptyText="Добавить описание…"
+          onSave={(description) => patchThing({ description })}
+        />
+      </p>
+
+      <div className={classes.meta}>
+        <label className={classes.metaField}>
+          Хранится в
+          <select
+            className={classes.metaSelect}
+            value={thing.storedIn === null ? 'none' : String(thing.storedIn)}
+            onChange={(e) => patchThing({ storedIn: e.target.value === 'none' ? null : Number(e.target.value) })}
+          >
+            <option value="none">— не в контейнере —</option>
+            {containers.map((c) => (
+              <option key={c.id} value={c.id}>{c.name}</option>
+            ))}
+          </select>
+        </label>
+        <label className={classes.metaCheck}>
+          <input
+            type="checkbox"
+            checked={thing.isContainer}
+            onChange={(e) => patchThing({ isContainer: e.target.checked })}
+          />
+          Это контейнер
+        </label>
+      </div>
+
       <div className={classes.actions}>
-        <Link className="button" to={`/things/${thing.id}/edit`}>Редактировать</Link>
         {thing.isContainer && (
           <>
             <Link className="button buttonGhost" to={`/things/new?storedIn=${thing.id}`}>＋ Добавить внутрь</Link>
@@ -107,8 +159,6 @@ export const ThingDetails = () => {
         )}
         <button className="button buttonDanger" onClick={onDelete}>Удалить</button>
       </div>
-
-      {thing.description && <p className={classes.description}>{thing.description}</p>}
 
       <section className={classes.section}>
         <h2 className={classes.sectionTitle}>Фото</h2>

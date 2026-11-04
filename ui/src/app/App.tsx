@@ -22,7 +22,6 @@ export const App = () => (
           <Route path="/batch" element={<BatchAdd />} />
           <Route path="/things/new" element={<ThingForm />} />
           <Route path="/things/:id" element={<ThingDetails />} />
-          <Route path="/things/:id/edit" element={<ThingForm />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>

@@ -70,6 +70,79 @@
   white-space: pre-wrap;
 }
 
+// inline-редактирование названия и описания
+.inlineView {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  padding: 2px 6px;
+  margin: -2px -6px;
+  text-align: left;
+  white-space: pre-wrap;
+  word-break: break-word;
+  cursor: text;
+  border-radius: 6px;
+
+  &:hover {
+    background: var(--secondary-bg);
+  }
+}
+
+.inlineEmpty {
+  color: var(--text-muted);
+}
+
+.inlinePencil {
+  margin-left: 8px;
+  font-size: 14px;
+  color: var(--text-muted);
+  opacity: 0.6;
+  white-space: nowrap;
+}
+
+// мета-поля: «хранится в» и признак контейнера
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  margin-top: 14px;
+  font-size: 14px;
+}
+
+.metaField {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-muted);
+}
+
+.metaSelect {
+  font: inherit;
+  /* iOS Safari приближает страницу при фокусе, если шрифт поля < 16px */
+  font-size: 16px;
+  color: var(--text);
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.metaCheck {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+
+  input {
+    width: 16px;
+    height: 16px;
+    accent-color: var(--accent);
+  }
+}
+
 .section {
   margin-top: 28px;
 }
