@@ -143,6 +143,11 @@
   }
 }
 
+// создание вещи: те же блоки, поля открыты сразу
+.createForm {
+  max-width: 560px;
+}
+
 .section {
   margin-top: 28px;
 }
@@ -205,59 +210,6 @@
 .busy {
   opacity: 0.5;
   pointer-events: none;
-}
-
-// параметры
-.paramChips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-
-.paramChip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 6px 5px 12px;
-  border-radius: 999px;
-  background: var(--secondary-bg);
-  font-size: 14px;
-}
-
-.paramChipName {
-  font-weight: 600;
-}
-
-.paramRemove {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  border: none;
-  border-radius: 50%;
-  background: transparent;
-  color: inherit;
-  font-size: 12px;
-  cursor: pointer;
-
-  &:hover {
-    background: var(--bg);
-  }
-}
-
-.paramAdd {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-top: 12px;
-}
-
-.paramField {
-  flex: 1 1 160px;
-  max-width: 260px;
 }
 
 // содержимое

@@ -86,13 +86,11 @@ parametersApi.get('/parameters', (_req: Request, res: Response) => {
 
 // Назначить вещи параметр со значением; параметр и значение находятся по имени
 // (без учёта регистра) или создаются
-parametersApi.post('/things/:id/parameters', (req: Request, res: Response) => {
-  const thingId = parseId(req.params.id as string);
-  if (!get<{ id: number }>('SELECT id FROM things WHERE id = ?', thingId)) {
-    throw notFound('Вещь не найдена');
-  }
-
-  const { name, value } = req.body as Record<string, unknown>;
+export const attachParameter = (
+  thingId: number,
+  name: unknown,
+  value: unknown,
+): ThingParameterDto => {
   if (typeof name !== 'string' || name.trim().length === 0) {
     throw badRequest('Укажите название параметра');
   }
@@ -112,7 +110,17 @@ parametersApi.post('/things/:id/parameters', (req: Request, res: Response) => {
 
   const valueId = getOrCreateValueId(parameterId, valueName);
   run('INSERT INTO thing_parameters (thing_id, parameter_id, value_id) VALUES (?, ?, ?)', thingId, parameterId, valueId);
-  res.status(201).json({ parameterId, parameterName, valueId, valueName } satisfies ThingParameterDto);
+  return { parameterId, parameterName, valueId, valueName };
+};
+
+parametersApi.post('/things/:id/parameters', (req: Request, res: Response) => {
+  const thingId = parseId(req.params.id as string);
+  if (!get<{ id: number }>('SELECT id FROM things WHERE id = ?', thingId)) {
+    throw notFound('Вещь не найдена');
+  }
+
+  const { name, value } = req.body as Record<string, unknown>;
+  res.status(201).json(attachParameter(thingId, name, value));
 });
 
 // Снять параметр с вещи; словарь (parameters/parameter_values) не трогаем

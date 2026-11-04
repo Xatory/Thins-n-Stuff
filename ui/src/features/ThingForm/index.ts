@@ -1,1 +1,0 @@
-export { ThingForm } from './ui';

@@ -1,8 +1,9 @@
 import { Router, type Request, type Response } from 'express';
 import { unlinkSync } from 'node:fs';
 import path from 'node:path';
-import { all, get, lastInsertRowid, photosDir, run } from './db.js';
+import { all, db, get, lastInsertRowid, photosDir, run } from './db.js';
 import { badRequest, conflict, notFound } from './errors.js';
+import { attachParameter } from './parameters.js';
 
 type ThingRow = {
   id: number;
@@ -190,7 +191,7 @@ thingsRouter.get('/', (req: Request, res: Response) => {
 });
 
 thingsRouter.post('/', (req: Request, res: Response) => {
-  const { name, description, isContainer, storedIn } = req.body as Record<string, unknown>;
+  const { name, description, isContainer, storedIn, parameters } = req.body as Record<string, unknown>;
 
   if (typeof name !== 'string' || name.trim().length === 0) {
     throw badRequest('Укажите название');
@@ -201,15 +202,36 @@ thingsRouter.post('/', (req: Request, res: Response) => {
     if (!target) throw badRequest('Указанный контейнер не существует');
     if (target.is_container !== 1) throw badRequest('Выбранная вещь — не контейнер');
   }
+  if (parameters !== undefined && !Array.isArray(parameters)) {
+    throw badRequest('parameters должно быть массивом');
+  }
+  const paramList = (parameters as unknown[] | undefined)?.map((p) => {
+    if (!p || typeof p !== 'object' || !('name' in p) || !('value' in p)) {
+      throw badRequest('Каждый параметр должен быть { name, value }');
+    }
+    return p as { name: unknown; value: unknown };
+  }) ?? [];
 
-  run(
-    'INSERT INTO things (name, description, stored_in, is_container) VALUES (?, ?, ?, ?)',
-    name.trim(),
-    typeof description === 'string' ? description : '',
-    storedInId,
-    isContainer === true ? 1 : 0,
-  );
-  res.status(201).json(getThingDto(lastInsertRowid()));
+  // вещь и параметры — одной транзакцией: частично созданную вещь не оставляем
+  db.exec('BEGIN');
+  try {
+    run(
+      'INSERT INTO things (name, description, stored_in, is_container) VALUES (?, ?, ?, ?)',
+      name.trim(),
+      typeof description === 'string' ? description : '',
+      storedInId,
+      isContainer === true ? 1 : 0,
+    );
+    const thingId = lastInsertRowid();
+    for (const p of paramList) {
+      attachParameter(thingId, p.name, p.value);
+    }
+    db.exec('COMMIT');
+    res.status(201).json(getThingDto(thingId));
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
 });
 
 thingsRouter.get('/:id', (req: Request, res: Response) => {

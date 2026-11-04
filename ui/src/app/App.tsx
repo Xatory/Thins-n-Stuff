@@ -1,8 +1,7 @@
 import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom'
 import { BatchAdd } from '../features/BatchAdd'
 import { ThingList } from '../features/ThingList'
-import { ThingDetails } from '../features/ThingDetails'
-import { ThingForm } from '../features/ThingForm'
+import { ThingCreate, ThingDetails } from '../features/ThingDetails'
 import classes from './app.module.scss'
 import './theme.css'
 
@@ -20,7 +19,7 @@ export const App = () => (
         <Routes>
           <Route path="/" element={<ThingList />} />
           <Route path="/batch" element={<BatchAdd />} />
-          <Route path="/things/new" element={<ThingForm />} />
+          <Route path="/things/new" element={<ThingCreate />} />
           <Route path="/things/:id" element={<ThingDetails />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

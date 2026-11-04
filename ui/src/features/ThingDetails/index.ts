@@ -1,1 +1,1 @@
-export { ThingDetails } from './ui';
+export { ThingDetails, ThingCreate } from './ui';

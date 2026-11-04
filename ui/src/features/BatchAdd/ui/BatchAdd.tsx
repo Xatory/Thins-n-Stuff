@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { api, type Thing } from '../../../shared/api'
 import { resizeImage } from '../../../shared/lib/resizeImage'
+import { ParameterEditor, type DraftParameter } from '../../../shared/ui'
 import classes from './styles.module.scss'
 
 type PendingPhoto = {
@@ -48,6 +49,7 @@ export const BatchAdd = () => {
   const [addingPhotos, setAddingPhotos] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState<{ id: number; name: string }[]>([])
+  const [parameters, setParameters] = useState<DraftParameter[]>([])
 
   const photosRef = useRef<PendingPhoto[]>([])
 
@@ -90,6 +92,7 @@ export const BatchAdd = () => {
   const resetForNext = (keptPhotos: PendingPhoto[]) => {
     for (const p of keptPhotos) URL.revokeObjectURL(p.url)
     setPhotos([])
+    setParameters([])
     reset({ name: '', description: '', storedIn: getValues('storedIn') })
     setFocus('name')
   }
@@ -101,6 +104,7 @@ export const BatchAdd = () => {
         description,
         isContainer: false,
         storedIn: storedIn === 'none' ? null : Number(storedIn),
+        parameters,
       })
       let uploadError: string | null = null
       try {
@@ -198,6 +202,12 @@ export const BatchAdd = () => {
         Описание (необязательно)
         <textarea className="input" rows={2} {...register('description')} />
       </label>
+
+      <div className={classes.section}>
+        <div className={classes.sectionTitle}>Параметры</div>
+        {/* key по числу сохранённых: после каждой вещи редактор пересоздаётся — набор и форма сброшены */}
+        <ParameterEditor key={saved.length} parameters={parameters} onChange={setParameters} />
+      </div>
 
       <div className={classes.buttons}>
         <button className="button" type="submit" disabled={isSubmitting || addingPhotos}>

@@ -48,6 +48,8 @@ export type ThingInput = {
   description: string;
   isContainer: boolean;
   storedIn: number | null;
+  /** параметры, привязываемые при создании: { name, value } по имени */
+  parameters?: { name: string; value: string }[];
 };
 
 export type ListParams = {
