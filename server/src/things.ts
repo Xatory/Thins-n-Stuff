@@ -342,8 +342,18 @@ thingsRouter.delete('/:id', (req: Request, res: Response) => {
   }
 
   const photos = all<{ file_name: string }>('SELECT file_name FROM photos WHERE item_id = ?', id);
-  run('DELETE FROM photos WHERE item_id = ?', id);
-  run('DELETE FROM things WHERE id = ?', id);
+  // внешних ключей в схеме нет — записи фото и привязки параметров убираем сами,
+  // одной транзакцией с вещью
+  db.exec('BEGIN');
+  try {
+    run('DELETE FROM photos WHERE item_id = ?', id);
+    run('DELETE FROM thing_parameters WHERE thing_id = ?', id);
+    run('DELETE FROM things WHERE id = ?', id);
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
   removePhotoFiles(photos.map((p) => p.file_name));
 
   res.status(204).end();

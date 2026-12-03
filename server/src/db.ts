@@ -77,6 +77,12 @@ db.exec(`
   CREATE UNIQUE INDEX IF NOT EXISTS idx_things_client_id ON things (client_id) WHERE client_id IS NOT NULL;
 `);
 
+// Привязки параметров, оставшиеся от вещей, удалённых до того, как DELETE стал их
+// убирать. Внешних ключей в схеме нет, поэтому такие записи-сироты жили бы в снимке
+// вечно; id вещей не переиспользуются (AUTOINCREMENT), значит привязка без вещи
+// уже никогда не станет действительной
+run('DELETE FROM thing_parameters WHERE thing_id NOT IN (SELECT id FROM things)');
+
 type SqlParam = null | number | bigint | string | Uint8Array;
 
 export function all<T>(sql: string, ...params: SqlParam[]): T[] {

@@ -35,14 +35,6 @@ export type ThingParameter = {
   valueName: string;
 };
 
-export type ThingDetails = {
-  thing: Thing;
-  photos: Photo[];
-  parameters: ThingParameter[];
-  children: Thing[];
-  ancestors: { id: number; name: string }[];
-};
-
 export type ThingInput = {
   name: string;
   description: string;
@@ -50,16 +42,6 @@ export type ThingInput = {
   storedIn: number | null;
   /** параметры, привязываемые при создании: { name, value } по имени */
   parameters?: { name: string; value: string }[];
-};
-
-export type ListParams = {
-  search?: string;
-  storedIn?: 'root' | number;
-  container?: 'all' | 'only';
-  sort?: 'id' | 'name';
-  order?: 'asc' | 'desc';
-  /** фильтр по параметрам: '<paramId>:<valueId>[,<valueId>…]' */
-  p?: string[];
 };
 
 /** Параметр вещи вместе с id самой вещи — как приходит в снимке */

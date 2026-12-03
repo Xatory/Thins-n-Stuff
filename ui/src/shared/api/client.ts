@@ -1,6 +1,6 @@
 import { markOffline, markOnline, noteMutation } from '../sync/store';
 import { ApiError, NetworkError } from './errors';
-import type { ListParams, Parameter, Photo, Snapshot, Thing, ThingDetails, ThingInput, ThingParameter } from './types';
+import type { Photo, Snapshot, Thing, ThingInput, ThingParameter } from './types';
 
 // Все запросы ходят в сеть напрямую: service worker их не кэширует. Успех/провал
 // запроса заодно отмечает, доступен ли сервер (индикатор в шапке)
@@ -39,25 +39,9 @@ const jsonInit = (method: string, body: unknown): RequestInit => ({
 });
 
 export const api = {
-  listThings(params: ListParams = {}): Promise<Thing[]> {
-    const q = new URLSearchParams();
-    if (params.search) q.set('search', params.search);
-    if (params.storedIn !== undefined) q.set('storedIn', String(params.storedIn));
-    if (params.container === 'only') q.set('container', 'only');
-    if (params.sort) q.set('sort', params.sort);
-    if (params.order) q.set('order', params.order);
-    if (params.p) for (const p of params.p) q.append('p', p);
-    const qs = q.toString();
-    return request<Thing[]>(`/api/things${qs ? `?${qs}` : ''}`);
-  },
-
   /** полный снимок: вещи, описания фото, словарь параметров и привязки */
   getSnapshot(): Promise<Snapshot> {
     return request('/api/snapshot');
-  },
-
-  getThing(id: number): Promise<ThingDetails> {
-    return request(`/api/things/${id}`);
   },
 
   // clientId — ключ идемпотентности: повторный POST с тем же clientId возвращает уже созданную вещь
@@ -81,10 +65,6 @@ export const api = {
 
   deletePhoto(id: number): Promise<void> {
     return request(`/api/photos/${id}`, { method: 'DELETE' });
-  },
-
-  listParameters(): Promise<Parameter[]> {
-    return request('/api/parameters');
   },
 
   addThingParameter(thingId: number, name: string, value: string): Promise<ThingParameter> {

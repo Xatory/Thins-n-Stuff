@@ -17,6 +17,12 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '1mb' }));
+// Express 5: тело остаётся undefined, когда парсер его не разбирал (запрос без тела
+// или без content-type), а обработчики ждут объект — подставляем пустой
+app.use((req, _res, next) => {
+  req.body ??= {};
+  next();
+});
 
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
 app.use('/api/things', thingsRouter);
@@ -124,15 +130,34 @@ app.use((req, res) => {
   }
 });
 
+// Ошибки чтения тела запроса (body-parser) и загрузки файлов (multer) — вина клиента,
+// а не сервера: body-parser помечает свои 4xx-статусом, лимиты multer — кодом LIMIT_*.
+// Тексты у библиотек свои и на английском: известным даём свой, остальным — общий
+const CLIENT_ERROR_MESSAGES: Record<string, string> = {
+  LIMIT_FILE_SIZE: 'Файл слишком большой',
+  'entity.parse.failed': 'Некорректное тело запроса',
+  'entity.too.large': 'Тело запроса слишком большое',
+};
+
 app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
   if (res.headersSent) return;
-  const code = (err as { code?: string } | null)?.code;
-  const status =
-    err instanceof ApiError ? err.status
-    : typeof code === 'string' && code.startsWith('LIMIT_') ? 400
-    : 500;
+  let status = 500;
+  let message = 'Внутренняя ошибка сервера';
+  if (err instanceof ApiError) {
+    status = err.status;
+    message = err.message;
+  } else {
+    const { code, type, status: clientStatus } = (err ?? {}) as { code?: unknown; type?: unknown; status?: unknown };
+    const kind = typeof code === 'string' ? code : type;
+    const isLimit = typeof kind === 'string' && kind.startsWith('LIMIT_');
+    const isClientStatus = typeof clientStatus === 'number' && clientStatus >= 400 && clientStatus < 500;
+    if (isLimit || isClientStatus) {
+      status = typeof clientStatus === 'number' ? clientStatus : 400;
+      message = (typeof kind === 'string' && CLIENT_ERROR_MESSAGES[kind]) || 'Некорректный запрос';
+    }
+  }
   if (status >= 500) console.error(err);
-  res.status(status).json({ error: status >= 500 ? 'Внутренняя ошибка сервера' : (err as Error).message });
+  res.status(status).json({ error: message });
 });
 
 const server: Server = tls ? createHttpsServer({ cert: tls.cert, key: tls.key }, app) : createHttpServer(app);
