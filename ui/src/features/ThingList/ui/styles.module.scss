@@ -116,6 +116,20 @@
   white-space: nowrap;
 }
 
+// вещь создана на телефоне и ещё не отправлена на сервер
+.badgeLocal {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--sync-bg);
+  color: var(--sync);
+  font-size: 12px;
+  font-weight: 600;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
 // десктоп: таблица
 .tableWrap {
   background: var(--surface);

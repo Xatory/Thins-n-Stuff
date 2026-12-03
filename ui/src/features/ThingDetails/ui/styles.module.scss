@@ -15,6 +15,39 @@
   color: inherit;
 }
 
+// уведомление под мета-полями: нет связи / вещь только на телефоне
+.notice,
+.noticeError {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  font-size: 14px;
+
+  .button {
+    padding: 5px 12px;
+    font-size: 14px;
+  }
+}
+
+.notice {
+  background: var(--surface);
+  outline: 1px solid var(--border);
+}
+
+.noticeError {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.noticeText {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
 .crumbs {
   color: var(--text-muted);
   font-size: 14px;
@@ -52,6 +85,19 @@
   border-radius: 999px;
   background: var(--secondary-bg);
   color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+// вещь создана на телефоне и ещё не отправлена на сервер
+.badgeLocal {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--sync-bg);
+  color: var(--sync);
   font-size: 12px;
   font-weight: 600;
   vertical-align: middle;

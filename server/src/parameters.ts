@@ -65,7 +65,7 @@ const getOrCreateValueId = (parameterId: number, name: string): number => {
 export const parametersApi = Router();
 
 // Словарь: все параметры со своими значениями (сортировка в JS — та же причина с кириллицей)
-parametersApi.get('/parameters', (_req: Request, res: Response) => {
+export const listParameters = (): ParameterDto[] => {
   const params = all<ParameterRow>('SELECT id, name FROM parameters');
   const values = all<ValueRow>('SELECT id, parameter_id, name FROM parameter_values');
 
@@ -77,11 +77,13 @@ parametersApi.get('/parameters', (_req: Request, res: Response) => {
   }
 
   const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, 'ru');
-  res.json(
-    params
-      .map((p): ParameterDto => ({ id: p.id, name: p.name, values: (byParameter.get(p.id) ?? []).sort(byName) }))
-      .sort(byName),
-  );
+  return params
+    .map((p): ParameterDto => ({ id: p.id, name: p.name, values: (byParameter.get(p.id) ?? []).sort(byName) }))
+    .sort(byName);
+};
+
+parametersApi.get('/parameters', (_req: Request, res: Response) => {
+  res.json(listParameters());
 });
 
 // Назначить вещи параметр со значением; параметр и значение находятся по имени

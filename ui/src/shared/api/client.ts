@@ -1,7 +1,19 @@
-import type { ListParams, Parameter, Photo, Thing, ThingDetails, ThingInput, ThingParameter } from './types';
+import { markOffline, markOnline, noteMutation } from '../sync/store';
+import { ApiError, NetworkError } from './errors';
+import type { ListParams, Parameter, Photo, Snapshot, Thing, ThingDetails, ThingInput, ThingParameter } from './types';
 
+// Все запросы ходят в сеть напрямую: service worker их не кэширует. Успех/провал
+// запроса заодно отмечает, доступен ли сервер (индикатор в шапке)
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, init);
+  let res: Response;
+  try {
+    res = await fetch(url, init);
+  } catch {
+    // соединение не установилось или оборвалось
+    markOffline();
+    throw new NetworkError();
+  }
+  markOnline();
   if (!res.ok) {
     let message = `Ошибка ${res.status}`;
     try {
@@ -12,8 +24,10 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
     } catch {
       // тело не JSON — оставим общий текст
     }
-    throw new Error(message);
+    throw new ApiError(res.status, message);
   }
+  // данные на сервере изменились — локальная копия устарела
+  if ((init?.method ?? 'GET') !== 'GET') noteMutation();
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
 }
@@ -37,12 +51,18 @@ export const api = {
     return request<Thing[]>(`/api/things${qs ? `?${qs}` : ''}`);
   },
 
+  /** полный снимок: вещи, описания фото, словарь параметров и привязки */
+  getSnapshot(): Promise<Snapshot> {
+    return request('/api/snapshot');
+  },
+
   getThing(id: number): Promise<ThingDetails> {
     return request(`/api/things/${id}`);
   },
 
-  createThing(input: ThingInput): Promise<Thing> {
-    return request('/api/things', jsonInit('POST', input));
+  // clientId — ключ идемпотентности: повторный POST с тем же clientId возвращает уже созданную вещь
+  createThing(input: ThingInput, clientId?: string): Promise<Thing> {
+    return request('/api/things', jsonInit('POST', clientId ? { ...input, clientId } : input));
   },
 
   updateThing(id: number, patch: Partial<ThingInput>): Promise<Thing> {

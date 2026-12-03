@@ -62,4 +62,15 @@ export type ListParams = {
   p?: string[];
 };
 
+/** Параметр вещи вместе с id самой вещи — как приходит в снимке */
+export type ThingParameterRef = ThingParameter & { thingId: number };
+
+/** Полный снимок данных для локальной копии (работа без сервера) */
+export type Snapshot = {
+  things: Thing[];
+  photos: Photo[];
+  parameters: Parameter[];
+  thingParameters: ThingParameterRef[];
+};
+
 export const photoUrl = (fileName: string) => `/photos/${fileName}`;

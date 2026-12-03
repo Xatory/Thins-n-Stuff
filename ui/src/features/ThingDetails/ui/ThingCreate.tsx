@@ -1,16 +1,22 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { api, type Thing } from '../../../shared/api'
+import { createThing, useRows, type Row } from '../../../shared/sync'
 import { ParameterEditor, type DraftParameter } from '../../../shared/ui'
 import classes from './styles.module.scss'
 
+const byName = (a: Row, b: Row) => a.name.localeCompare(b.name, 'ru')
+
 // Создание вещи как «пустая страница просмотра»: те же поля в тех же местах,
-// но они открыты сразу, а «Сохранить» отправляет POST вместо правки существующего
+// но они открыты сразу, а «Сохранить» создаёт вещь — на сервере или, если связи
+// нет, в очереди на телефоне (уйдёт на сервер, когда связь появится)
 export const ThingCreate = () => {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
+  const rows = useRows()
 
-  const [containers, setContainers] = useState<Thing[]>([])
+  // в контейнер из очереди можно класть и без связи — вещь тоже уйдёт в очередь
+  const containers = rows.filter((row) => row.isContainer).sort(byName)
+
   const [busy, setBusy] = useState(false)
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
@@ -20,23 +26,19 @@ export const ThingCreate = () => {
     const pre = searchParams.get('storedIn')
     return pre && Number.isInteger(Number(pre)) ? pre : 'none'
   })
-
-  useEffect(() => {
-    api.listThings({ container: 'only', sort: 'name' })
-      .then(setContainers)
-      .catch(() => setContainers([]))
-  }, [])
+  // предвыбранный контейнер мог исчезнуть (удалён на сервере) — тогда «не в контейнере»
+  const container = containers.some((c) => String(c.id) === storedIn) ? storedIn : 'none'
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!name.trim() || busy) return
     setBusy(true)
     try {
-      const saved = await api.createThing({
+      const saved = await createThing({
         name: name.trim(),
         description,
         isContainer,
-        storedIn: storedIn === 'none' ? null : Number(storedIn),
+        storedIn: container === 'none' ? null : Number(container),
         parameters,
       })
       navigate(`/things/${saved.id}`)
@@ -75,12 +77,12 @@ export const ThingCreate = () => {
           Хранится в
           <select
             className={classes.metaSelect}
-            value={storedIn}
+            value={container}
             onChange={(e) => setStoredIn(e.target.value)}
           >
             <option value="none">— не в контейнере —</option>
             {containers.map((c) => (
-              <option key={c.id} value={c.id}>{c.name}</option>
+              <option key={c.id} value={c.id}>{c.local ? `⇡ ${c.name}` : c.name}</option>
             ))}
           </select>
         </label>

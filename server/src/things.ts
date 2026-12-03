@@ -25,14 +25,14 @@ export type ThingDto = {
   cover: string | null;
 };
 
-type ListRow = ThingRow & {
+export type ListRow = ThingRow & {
   stored_in_name: string | null;
   child_count: number | bigint;
   photo_count: number | bigint;
   cover: string | null;
 };
 
-const LIST_SELECT = `
+export const LIST_SELECT = `
   SELECT
     t.id, t.name, t.description, t.stored_in, t.is_container,
     c.name AS stored_in_name,
@@ -43,7 +43,7 @@ const LIST_SELECT = `
   LEFT JOIN things c ON c.id = t.stored_in
 `;
 
-const toDto = (row: ListRow): ThingDto => ({
+export const toDto = (row: ListRow): ThingDto => ({
   id: row.id,
   name: row.name,
   description: row.description ?? '',
@@ -191,10 +191,24 @@ thingsRouter.get('/', (req: Request, res: Response) => {
 });
 
 thingsRouter.post('/', (req: Request, res: Response) => {
-  const { name, description, isContainer, storedIn, parameters } = req.body as Record<string, unknown>;
+  const { name, description, isContainer, storedIn, parameters, clientId } = req.body as Record<string, unknown>;
 
   if (typeof name !== 'string' || name.trim().length === 0) {
     throw badRequest('Укажите название');
+  }
+  // clientId — идемпотентность для офлайн-очереди клиента: если ответ на первый POST
+  // потерялся (телефон вышел из сети), повторная отправка вернёт уже созданную вещь
+  let clientKey: string | null = null;
+  if (clientId !== undefined) {
+    if (typeof clientId !== 'string' || clientId.length === 0 || clientId.length > 64) {
+      throw badRequest('Некорректный clientId');
+    }
+    const existing = get<ListRow>(`${LIST_SELECT} WHERE t.client_id = ?`, clientId);
+    if (existing) {
+      res.json(toDto(existing));
+      return;
+    }
+    clientKey = clientId;
   }
   const storedInId = parseBodyId(storedIn);
   if (storedInId != null) {
@@ -216,11 +230,12 @@ thingsRouter.post('/', (req: Request, res: Response) => {
   db.exec('BEGIN');
   try {
     run(
-      'INSERT INTO things (name, description, stored_in, is_container) VALUES (?, ?, ?, ?)',
+      'INSERT INTO things (name, description, stored_in, is_container, client_id) VALUES (?, ?, ?, ?, ?)',
       name.trim(),
       typeof description === 'string' ? description : '',
       storedInId,
       isContainer === true ? 1 : 0,
+      clientKey,
     );
     const thingId = lastInsertRowid();
     for (const p of paramList) {

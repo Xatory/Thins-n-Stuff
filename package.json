@@ -15,7 +15,8 @@
     "build": "npm run build -w server && npm run build -w ui",
     "start": "npm run start -w server",
     "lint": "npm run lint -w ui",
-    "backup": "node scripts/backup.mjs"
+    "backup": "node scripts/backup.mjs",
+    "cert": "node scripts/cert.mjs"
   },
   "devDependencies": {
     "concurrently": "^9.2.1"

@@ -1,11 +1,14 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { createServer as createHttpServer, type Server } from 'node:http';
+import { createServer as createHttpsServer } from 'node:https';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { photosDir, dataDir } from './db.js';
 import { thingsRouter } from './things.js';
 import { photosApi } from './photos.js';
 import { parametersApi } from './parameters.js';
+import { snapshotApi } from './snapshot.js';
 import { ApiError } from './errors.js';
 
 // src/ и dist/ лежат на одинаковой глубине от корня пакета
@@ -19,16 +22,93 @@ app.get('/api/health', (_req, res) => res.json({ ok: true }));
 app.use('/api/things', thingsRouter);
 app.use('/api', photosApi);
 app.use('/api', parametersApi);
+app.use('/api', snapshotApi);
 
 // файлы фото: имена — uuid, содержимое не меняется
 app.use('/photos', express.static(photosDir, { immutable: true, maxAge: '365d', index: false }));
 
+// HTTPS нужен для service worker (запуск PWA без сервера): браузеры не регистрируют
+// его по http://, кроме localhost. Сертификаты — npm run cert; пути задаются в
+// TLS_CERT и TLS_KEY, без них сервер работает по HTTP как раньше
+const port = Number(process.env.PORT ?? 3000);
+const tlsCertPath = process.env.TLS_CERT || undefined;
+const tlsKeyPath = process.env.TLS_KEY || undefined;
+if ((tlsCertPath && !tlsKeyPath) || (!tlsCertPath && tlsKeyPath)) {
+  console.error('[server] Для HTTPS нужны оба пути: TLS_CERT и TLS_KEY');
+  process.exit(1);
+}
+
+// относительные пути TLS — от корня репозитория: `npm start`/`npm run dev` запускают
+// процесс из server/ (workspace-скрипт), а сертификаты лежат в data/ корня;
+// абсолютные пути (docker: /data/tls/…) остаются как есть
+const fromRepoRoot = (file: string) => (path.isAbsolute(file) ? file : path.resolve(repoRoot, file));
+
+const readTlsFile = (file: string, envName: string): Buffer => {
+  try {
+    return readFileSync(file);
+  } catch {
+    console.error(`[server] Не удалось прочитать ${envName} (${file}). Сертификат создаёт npm run cert`);
+    process.exit(1);
+  }
+};
+
+const tls = tlsCertPath && tlsKeyPath
+  ? {
+      cert: readTlsFile(fromRepoRoot(tlsCertPath), 'TLS_CERT'),
+      key: readTlsFile(fromRepoRoot(tlsKeyPath), 'TLS_KEY'),
+      // корневой сертификат локального УЦ лежит рядом с сертификатом сервера
+      caPath: path.join(path.dirname(fromRepoRoot(tlsCertPath)), 'root-ca.crt'),
+    }
+  : null;
+
+// корневой сертификат локального УЦ — его один раз ставят на телефон
+if (tls && existsSync(tls.caPath)) {
+  const caPath = tls.caPath;
+  const sendCa = (_req: Request, res: Response) => {
+    res.type('application/x-x509-ca-cert').download(caPath, 'things-n-stuff-ca.crt');
+  };
+  app.get('/ca.crt', sendCa);
+
+  // Safari не открывает ссылки с предупреждением о сертификате (а https-адрес сервера
+  // таким будет, пока телефон не доверяет нашему УЦ), поэтому сертификат на телефон
+  // скачивают с отдельного http-порта: он слушается, только когда работает TLS
+  const caPort = Number(process.env.CA_PORT ?? port + 1);
+  const caApp = express();
+  caApp.disable('x-powered-by');
+  caApp.get('/ca.crt', sendCa);
+  caApp.use((_req, res) => {
+    res.status(404).send('Не найдено');
+  });
+  createHttpServer(caApp).listen(caPort, () => {
+    console.log(`[server] http://localhost:${caPort}/ca.crt  (скачивание сертификата на телефон, CA_PORT)`);
+  });
+}
+
 // в production-режиме раздаём собранный UI
 const uiDist = path.join(repoRoot, 'ui', 'dist');
+const assetsDir = path.join(uiDist, 'assets') + path.sep;
 if (existsSync(uiDist)) {
-  app.use(express.static(uiDist));
+  app.use(express.static(uiDist, {
+    setHeaders: (res, filePath) => {
+      if (filePath === path.join(uiDist, 'sw.js') || filePath.endsWith('.webmanifest')) {
+        // service worker и манифест браузер должен перепроверять при каждом запуске —
+        // иначе обновления приложения не увидят
+        res.setHeader('cache-control', 'no-cache');
+      } else if (filePath.startsWith(assetsDir)) {
+        // файлы сборки с хэшем в имени не меняются
+        res.setHeader('cache-control', 'public, max-age=31536000, immutable');
+      }
+    },
+  }));
   app.use((req, res, next) => {
-    if (req.method !== 'GET' || req.path.startsWith('/api/') || req.path.startsWith('/photos/')) {
+    // sw.js и манифест обязаны остаться файлами: HTML вместо них сломал бы установку
+    if (
+      req.method !== 'GET'
+      || req.path.startsWith('/api/')
+      || req.path.startsWith('/photos/')
+      || req.path === '/sw.js'
+      || req.path.endsWith('.webmanifest')
+    ) {
       next();
       return;
     }
@@ -55,7 +135,7 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
   res.status(status).json({ error: status >= 500 ? 'Внутренняя ошибка сервера' : (err as Error).message });
 });
 
-const port = Number(process.env.PORT ?? 3000);
-app.listen(port, () => {
-  console.log(`[server] http://localhost:${port}  (данные: ${dataDir})`);
+const server: Server = tls ? createHttpsServer({ cert: tls.cert, key: tls.key }, app) : createHttpServer(app);
+server.listen(port, () => {
+  console.log(`[server] ${tls ? 'https' : 'http'}://localhost:${port}  (данные: ${dataDir})`);
 });

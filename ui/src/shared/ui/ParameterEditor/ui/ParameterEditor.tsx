@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
-import { api, type Parameter } from '../../../api'
+import { useState } from 'react'
+import { useParameters } from '../../../sync'
 import classes from './styles.module.scss'
 
 export type DraftParameter = {
@@ -10,6 +10,8 @@ export type DraftParameter = {
 type Props = {
   parameters: DraftParameter[]
   onChange: (next: DraftParameter[]) => Promise<void> | void
+  /** только показать: без добавления и снятия (нет связи с сервером) */
+  readOnly?: boolean
 }
 
 // Выбор в строке добавления: id существующего параметра/значения или 'new'
@@ -17,24 +19,15 @@ const NEW = 'new'
 
 // Контролируемый набор параметров-черновиков: чипы + форма добавления.
 // Сам ничего не сохраняет — новое множество уходит в onChange, а куда его
-// деть (сразу на сервер или в черновик вещи), решает родитель
-export const ParameterEditor = ({ parameters, onChange }: Props) => {
-  const [dictionary, setDictionary] = useState<Parameter[]>([])
+// деть (сразу на сервер или в черновик вещи), решает родитель.
+// Словарь — из локальной копии, поэтому работает и без связи
+export const ParameterEditor = ({ parameters, onChange, readOnly }: Props) => {
+  const dictionary = useParameters()
   const [open, setOpen] = useState(false)
   const [paramChoice, setParamChoice] = useState(NEW)
   const [valueChoice, setValueChoice] = useState(NEW)
   const [newParamName, setNewParamName] = useState('')
   const [newValueName, setNewValueName] = useState('')
-
-  const loadDictionary = useCallback(() => {
-    api.listParameters()
-      .then(setDictionary)
-      .catch(() => setDictionary([]))
-  }, [])
-
-  useEffect(() => {
-    loadDictionary()
-  }, [loadDictionary])
 
   const sameName = (a: string, b: string) => a.toLocaleLowerCase() === b.toLocaleLowerCase()
   // параметры, которых в наборе ещё нет
@@ -76,8 +69,6 @@ export const ParameterEditor = ({ parameters, onChange }: Props) => {
     const next = [...parameters, { name, value }]
     setOpen(false)
     await onChange(next)
-    // в словаре могли появиться новые параметр/значение — обновим для будущих добавлений
-    loadDictionary()
   }
 
   const remove = async (item: DraftParameter) => {
@@ -93,12 +84,14 @@ export const ParameterEditor = ({ parameters, onChange }: Props) => {
             <span key={`${it.name}/${it.value}`} className={classes.paramChip}>
               <span className={classes.paramChipName}>{it.name}:</span>
               {it.value}
-              <button
-                type="button"
-                className={classes.paramRemove}
-                title={`Убрать «${it.name}»`}
-                onClick={() => remove(it)}
-              >✕</button>
+              {!readOnly && (
+                <button
+                  type="button"
+                  className={classes.paramRemove}
+                  title={`Убрать «${it.name}»`}
+                  onClick={() => remove(it)}
+                >✕</button>
+              )}
             </span>
           ))}
         </div>
@@ -108,7 +101,7 @@ export const ParameterEditor = ({ parameters, onChange }: Props) => {
         <div className={classes.empty}>Параметров пока нет</div>
       )}
 
-      {open ? (
+      {readOnly ? null : open ? (
         <div className={classes.paramAdd}>
           {available.length > 0 && (
             <div className={classes.paramField}>

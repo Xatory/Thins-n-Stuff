@@ -1,55 +1,93 @@
-import { useCallback, useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
-import { api, photoUrl, type Photo, type Thing, type ThingDetails as Details, type ThingInput } from '../../../shared/api'
+import { useEffect, useState } from 'react'
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
+import { api, type ThingInput } from '../../../shared/api'
 import { resizeImage } from '../../../shared/lib/resizeImage'
+import {
+  detailsFor,
+  refresh,
+  removePending,
+  retryPending,
+  useOnline,
+  usePending,
+  useReady,
+  useRows,
+  useSnapshot,
+  useSyncedIds,
+  type Details,
+  type Row,
+} from '../../../shared/sync'
 import { InlineEdit } from './InlineEdit'
 import { ParameterSection } from './ParameterSection'
 import classes from './styles.module.scss'
 
+const byName = (a: Row, b: Row) => a.name.localeCompare(b.name, 'ru')
+
+// Страница вещи собирается из локальной копии, поэтому открывается и без связи.
+// Менять можно только то, что уже на сервере, и только при связи с ним;
+// вещь из очереди телефона можно убрать или повторить отправку
 export const ThingDetails = () => {
   const { id } = useParams()
   const thingId = Number(id)
   const navigate = useNavigate()
 
-  const [data, setData] = useState<Details | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [loadedId, setLoadedId] = useState<number>(0)
+  const ready = useReady()
+  const online = useOnline()
+  const rows = useRows()
+  const snapshot = useSnapshot()
+  const pending = usePending()
+  const syncedIds = useSyncedIds()
+
   const [busy, setBusy] = useState(false)
-  const [lightbox, setLightbox] = useState<Photo | null>(null)
-  const [containers, setContainers] = useState<Thing[]>([])
+  const [lightbox, setLightbox] = useState<Details['photos'][number] | null>(null)
+  // id серверной вещи, для которой уже попробовали обновить копию (её там нет)
+  const [refreshedFor, setRefreshedFor] = useState(0)
 
-  const load = useCallback(() => {
-    api.getThing(thingId)
-      .then((d) => {
-        setData(d)
-        setError(null)
-        setLoadedId(thingId)
-      })
-      .catch((e: Error) => {
-        setError(e.message)
-        setData(null)
-        setLoadedId(thingId)
-      })
-  }, [thingId])
+  const validId = Number.isInteger(thingId)
+  const data = ready && validId ? detailsFor({ rows, snapshot, pending }, thingId) : null
 
+  // вещи нет в копии, а она должна быть на сервере: копия могла устареть — обновляем
+  const missingOnServer = ready && data === null && thingId > 0
   useEffect(() => {
-    load()
-  }, [load])
+    if (!missingOnServer) return
+    let cancelled = false
+    void refresh().then(() => {
+      if (!cancelled) setRefreshedFor(thingId)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [missingOnServer, thingId])
 
-  useEffect(() => {
-    api.listThings({ container: 'only', sort: 'name' })
-      .then((list) => setContainers(list.filter((c) => c.id !== thingId)))
-      .catch(() => setContainers([]))
-  }, [thingId])
+  // вещь только что ушла из очереди на сервер — открываем её серверную страницу
+  const syncedTo = ready && data === null && thingId < 0 ? syncedIds[thingId] : undefined
+  if (syncedTo) return <Navigate to={`/things/${syncedTo}`} replace />
+
+  // нет в копии: локальную уже убрали, а серверная не появилась и после обновления (или связи нет)
+  const notFound = data === null && ready && (
+    !validId || thingId < 0 || online === false || refreshedFor === thingId
+  )
+  if (notFound) {
+    return <div className={classes.error}>Вещь не найдена — <Link to="/">к списку</Link></div>
+  }
+  if (!data) {
+    return <div className={classes.status}>Загрузка…</div>
+  }
+
+  const { thing, photos, parameters, children, ancestors, local } = data
+  const readOnly = online !== true || local !== null
+  // положить вещь с сервера можно только в контейнер, который тоже уже на сервере;
+  // у вещи из очереди селектор только показывает — контейнер может быть оттуда же
+  const containers = rows
+    .filter((row) => row.isContainer && row.id !== thing.id && (local !== null || !row.local))
+    .sort(byName)
 
   const patchThing = async (patch: Partial<ThingInput>) => {
     try {
-      await api.updateThing(thingId, patch)
+      await api.updateThing(thing.id, patch)
     } catch (e) {
       alert((e as Error).message)
     }
-    // и при ошибке: перечитываем, чтобы контролы вернулись к серверным значениям
-    load()
+    // при ошибке контролы возвращаются к серверным значениям сами — они рисуются из копии
   }
 
   const onAddPhotos = async (files: FileList | null) => {
@@ -58,9 +96,8 @@ export const ThingDetails = () => {
     try {
       for (const file of Array.from(files)) {
         const blob = await resizeImage(file)
-        await api.uploadPhoto(thingId, blob)
+        await api.uploadPhoto(thing.id, blob)
       }
-      load()
     } catch (e) {
       alert((e as Error).message)
     } finally {
@@ -68,36 +105,35 @@ export const ThingDetails = () => {
     }
   }
 
-  const onDeletePhoto = async (photo: Photo) => {
+  const onDeletePhoto = async (photo: Details['photos'][number]) => {
     if (!confirm('Удалить это фото?')) return
     try {
       await api.deletePhoto(photo.id)
       setLightbox(null)
-      load()
     } catch (e) {
       alert((e as Error).message)
     }
   }
 
   const onDelete = async () => {
-    if (!data) return
-    if (!confirm(`Удалить «${data.thing.name}»?`)) return
+    if (!confirm(`Удалить «${thing.name}»?`)) return
     try {
-      await api.deleteThing(thingId)
+      await api.deleteThing(thing.id)
       navigate('/')
     } catch (e) {
       alert((e as Error).message)
     }
   }
 
-  if (error && loadedId === thingId) {
-    return <div className={classes.error}>{error} — <Link to="/">к списку</Link></div>
+  const onRemoveLocal = async () => {
+    if (!confirm(`Убрать «${thing.name}» с телефона, не отправляя на сервер?`)) return
+    try {
+      await removePending(thing.id)
+      navigate('/')
+    } catch (e) {
+      alert((e as Error).message)
+    }
   }
-  if (!data || loadedId !== thingId) {
-    return <div className={classes.status}>Загрузка…</div>
-  }
-
-  const { thing, photos, children, ancestors } = data
 
   return (
     <div>
@@ -112,8 +148,9 @@ export const ThingDetails = () => {
 
       <div className={classes.titleRow}>
         <h1 className={classes.title}>
-          <InlineEdit value={thing.name} onSave={(name) => patchThing({ name })} />
+          <InlineEdit value={thing.name} onSave={(name) => patchThing({ name })} readOnly={readOnly} />
         </h1>
+        {local && <span className={classes.badgeLocal}>на телефоне</span>}
         {thing.isContainer && <span className={classes.badge}>контейнер</span>}
       </div>
 
@@ -123,6 +160,7 @@ export const ThingDetails = () => {
           multiline
           emptyText="Добавить описание…"
           onSave={(description) => patchThing({ description })}
+          readOnly={readOnly}
         />
       </p>
 
@@ -132,11 +170,12 @@ export const ThingDetails = () => {
           <select
             className={classes.metaSelect}
             value={thing.storedIn === null ? 'none' : String(thing.storedIn)}
+            disabled={readOnly}
             onChange={(e) => patchThing({ storedIn: e.target.value === 'none' ? null : Number(e.target.value) })}
           >
             <option value="none">— не в контейнере —</option>
             {containers.map((c) => (
-              <option key={c.id} value={c.id}>{c.name}</option>
+              <option key={c.id} value={c.id}>{c.local ? `⇡ ${c.name}` : c.name}</option>
             ))}
           </select>
         </label>
@@ -144,11 +183,34 @@ export const ThingDetails = () => {
           <input
             type="checkbox"
             checked={thing.isContainer}
+            disabled={readOnly}
             onChange={(e) => patchThing({ isContainer: e.target.checked })}
           />
           Это контейнер
         </label>
       </div>
+
+      {local && (
+        local.error ? (
+          <div className={classes.noticeError}>
+            <span className={classes.noticeText}>Сервер не принял вещь: {local.error}</span>
+            <button className="button buttonGhost" type="button" onClick={() => void retryPending(thing.id)}>
+              Повторить
+            </button>
+          </div>
+        ) : (
+          <div className={classes.notice}>
+            {online === false
+              ? 'Вещь пока только на телефоне — уйдёт на сервер, когда появится связь.'
+              : 'Вещь на телефоне, ждёт отправки на сервер…'}
+          </div>
+        )
+      )}
+      {!local && online === false && (
+        <div className={classes.notice}>
+          Нет связи с сервером — вещь показана из локальной копии, изменения недоступны.
+        </div>
+      )}
 
       <div className={classes.actions}>
         {thing.isContainer && (
@@ -157,7 +219,9 @@ export const ThingDetails = () => {
             <Link className="button buttonGhost" to={`/batch?storedIn=${thing.id}`}>Пакетное добавление</Link>
           </>
         )}
-        <button className="button buttonDanger" onClick={onDelete}>Удалить</button>
+        {local
+          ? <button className="button buttonDanger" onClick={onRemoveLocal}>Убрать с телефона</button>
+          : !readOnly && <button className="button buttonDanger" onClick={onDelete}>Удалить</button>}
       </div>
 
       <section className={classes.section}>
@@ -166,36 +230,40 @@ export const ThingDetails = () => {
           {photos.map((photo) => (
             <div key={photo.id} className={classes.photoItem}>
               <img
-                src={photoUrl(photo.fileName)}
+                src={photo.url}
                 alt={photo.description || thing.name}
                 loading="lazy"
                 onClick={() => setLightbox(photo)}
               />
-              <button
-                className={classes.photoDelete}
-                title="Удалить фото"
-                onClick={() => onDeletePhoto(photo)}
-              >✕</button>
+              {!readOnly && (
+                <button
+                  className={classes.photoDelete}
+                  title="Удалить фото"
+                  onClick={() => onDeletePhoto(photo)}
+                >✕</button>
+              )}
             </div>
           ))}
-          <label className={`${classes.addPhoto} ${busy ? classes.busy : ''}`}>
-            {busy ? 'Загрузка…' : '＋ Фото'}
-            <input
-              type="file"
-              accept="image/*"
-              multiple
-              hidden
-              disabled={busy}
-              onChange={(e) => {
-                onAddPhotos(e.target.files)
-                e.target.value = ''
-              }}
-            />
-          </label>
+          {!readOnly && (
+            <label className={`${classes.addPhoto} ${busy ? classes.busy : ''}`}>
+              {busy ? 'Загрузка…' : '＋ Фото'}
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                hidden
+                disabled={busy}
+                onChange={(e) => {
+                  onAddPhotos(e.target.files)
+                  e.target.value = ''
+                }}
+              />
+            </label>
+          )}
         </div>
       </section>
 
-      <ParameterSection thingId={thingId} parameters={data.parameters} onChanged={load} />
+      <ParameterSection thingId={thing.id} parameters={parameters} readOnly={readOnly} />
 
       {thing.isContainer && (
         <section className={classes.section}>
@@ -208,6 +276,7 @@ export const ThingDetails = () => {
               <Link key={child.id} to={`/things/${child.id}`} className={classes.childRow}>
                 <span className={classes.childName}>
                   {child.name}
+                  {child.local && <span className={classes.badgeLocal}>на телефоне</span>}
                   {child.isContainer && <span className={classes.badge}>контейнер</span>}
                 </span>
                 {child.photoCount > 0 && <span className={classes.childMeta}>📷 {child.photoCount}</span>}
@@ -220,15 +289,17 @@ export const ThingDetails = () => {
 
       {lightbox && (
         <div className={classes.lightbox} onClick={() => setLightbox(null)}>
-          <img src={photoUrl(lightbox.fileName)} alt={lightbox.description || thing.name} />
-          <button
-            className={classes.lightboxDelete}
-            title="Удалить фото"
-            onClick={(e) => {
-              e.stopPropagation()
-              onDeletePhoto(lightbox)
-            }}
-          >✕ Удалить</button>
+          <img src={lightbox.url} alt={lightbox.description || thing.name} />
+          {!readOnly && (
+            <button
+              className={classes.lightboxDelete}
+              title="Удалить фото"
+              onClick={(e) => {
+                e.stopPropagation()
+                onDeletePhoto(lightbox)
+              }}
+            >✕ Удалить</button>
+          )}
         </div>
       )}
     </div>

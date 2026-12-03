@@ -25,7 +25,8 @@ db.exec(`
     name TEXT NOT NULL,
     description TEXT DEFAULT '',
     stored_in INTEGER,
-    is_container INTEGER NOT NULL DEFAULT 0
+    is_container INTEGER NOT NULL DEFAULT 0,
+    client_id TEXT
   );
 
   CREATE TABLE IF NOT EXISTS photos (
@@ -62,6 +63,18 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_thing_parameters_thing ON thing_parameters (thing_id);
   CREATE INDEX IF NOT EXISTS idx_thing_parameters_parameter ON thing_parameters (parameter_id);
   CREATE INDEX IF NOT EXISTS idx_parameter_values_parameter ON parameter_values (parameter_id);
+`);
+
+// Колонки, появившиеся после первых запусков: CREATE TABLE IF NOT EXISTS не меняет
+// существующую таблицу, поэтому добавляем их сами
+const thingColumns = all<{ name: string }>('PRAGMA table_info(things)');
+if (!thingColumns.some((c) => c.name === 'client_id')) {
+  db.exec('ALTER TABLE things ADD COLUMN client_id TEXT');
+}
+
+// одна вещь на один clientId: повторный POST из офлайн-очереди не создаёт дубль
+db.exec(`
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_things_client_id ON things (client_id) WHERE client_id IS NOT NULL;
 `);
 
 type SqlParam = null | number | bigint | string | Uint8Array;

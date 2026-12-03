@@ -8,10 +8,12 @@ type Props = {
   /** textarea вместо input — для многострочного текста */
   multiline?: boolean
   onSave: (value: string) => Promise<void>
+  /** только показать, без редактирования (нет связи с сервером) */
+  readOnly?: boolean
 }
 
 // Клик по тексту превращает его в поле: Enter/потеря фокуса — сохранить, Esc — отменить
-export const InlineEdit = ({ value, emptyText, multiline, onSave }: Props) => {
+export const InlineEdit = ({ value, emptyText, multiline, onSave, readOnly }: Props) => {
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(value)
   // после Enter/Esc поле размонтируется и может прийти blur — не срабатываем повторно
@@ -48,6 +50,14 @@ export const InlineEdit = ({ value, emptyText, multiline, onSave }: Props) => {
     } catch (e) {
       alert((e as Error).message)
     }
+  }
+
+  if (readOnly) {
+    return (
+      <span className={value === '' ? `${classes.inlineView} ${classes.inlineEmpty}` : classes.inlineView}>
+        {value === '' ? (emptyText ?? '—') : value}
+      </span>
+    )
   }
 
   if (!editing) {

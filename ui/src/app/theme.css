@@ -12,6 +12,15 @@
   --danger: #c0392b;
   --danger-bg: rgba(192, 57, 43, 0.08);
 
+  /* связь с сервером и очередь на телефоне */
+  --offline: #a5281b;
+  --offline-bg: rgba(192, 57, 43, 0.12);
+  --sync: #7a5200;
+  --sync-bg: rgba(255, 193, 7, 0.2);
+  --status-online: #5fe08a;
+  --status-offline: #ff7b6b;
+  --status-unknown: rgba(255, 255, 255, 0.45);
+
   /* шапка */
   --header-bg: #733690;
   --header-text: #ffffff;

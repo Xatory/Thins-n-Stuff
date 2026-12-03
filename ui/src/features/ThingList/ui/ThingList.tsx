@@ -1,103 +1,67 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { api, photoUrl, type Parameter, type Thing } from '../../../shared/api'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
+import {
+  filterRows,
+  useOnline,
+  useParamKeys,
+  useParameters,
+  usePending,
+  useReady,
+  useRows,
+  useSnapshot,
+  type Row,
+} from '../../../shared/sync'
 import { Table, type Column } from '../../../shared/ui'
 import classes from './styles.module.scss'
 
 type ContainerFilter = 'all' | 'root' | number
 type SortMode = 'new' | 'old' | 'name'
 
-const Cover = ({ thing, className }: { thing: Thing; className?: string }) =>
-  thing.cover
-    ? <img className={className} src={photoUrl(thing.cover)} alt="" loading="lazy" />
-    : <div className={`${className} ${classes.placeholder}`}>{thing.isContainer ? '📦' : ''}</div>;
+const byName = (a: Row, b: Row) => a.name.localeCompare(b.name, 'ru')
 
+const Cover = ({ row, className }: { row: Row; className?: string }) =>
+  row.coverUrl
+    ? <img className={className} src={row.coverUrl} alt="" loading="lazy" />
+    : <div className={`${className} ${classes.placeholder}`}>{row.isContainer ? '📦' : ''}</div>;
+
+// Список строится из локальной копии (вещи с сервера + очередь телефона):
+// открывается мгновенно и без связи, фильтры и сортировка — те же, что были на сервере
 export const ThingList = () => {
+  const [searchParams, setSearchParams] = useSearchParams()
+  // ?local=1 — только то, что пока есть лишь на телефоне (сюда ведёт плашка под шапкой)
+  const localOnly = searchParams.get('local') === '1'
+
   const [search, setSearch] = useState('')
   const [debounced, setDebounced] = useState('')
   const [container, setContainer] = useState<ContainerFilter>('all')
   const [containersOnly, setContainersOnly] = useState(false)
   const [sort, setSort] = useState<SortMode>('new')
-  const [containers, setContainers] = useState<Thing[]>([])
-  const [parameters, setParameters] = useState<Parameter[]>([])
   const [showParams, setShowParams] = useState(false)
   // parameterId → выбранные valueId; значения одного параметра — ИЛИ, разные параметры — И
   const [selectedParams, setSelectedParams] = useState<Record<number, number[]>>({})
-  // результат привязан к ключу запроса: пока ключи не совпали — идёт загрузка
-  const [result, setResult] = useState<{ key: string; things: Thing[]; error: string | null } | null>(null)
+
+  const ready = useReady()
+  const snapshot = useSnapshot()
+  const online = useOnline()
+  const rows = useRows()
+  const paramKeys = useParamKeys()
+  const parameters = useParameters()
+  const pending = usePending()
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(search), 300)
     return () => clearTimeout(t)
   }, [search]);
 
-  // список контейнеров для фильтра
-  useEffect(() => {
-    api.listThings({ container: 'only', sort: 'name' })
-      .then(setContainers)
-      .catch(() => setContainers([]))
-  }, [])
+  const waiting = pending.filter((item) => item.remoteId === null).length
 
-  // словарь параметров для фильтра
-  useEffect(() => {
-    api.listParameters()
-      .then(setParameters)
-      .catch(() => setParameters([]))
-  }, [])
+  const containers = rows.filter((row) => row.isContainer).sort(byName)
 
-  const paramKey = Object.entries(selectedParams)
-    .filter(([, values]) => values.length > 0)
-    .map(([parameterId, values]) => `${parameterId}:${values.join(',')}`)
-    .join('&')
-  const activeParamCount = Object.values(selectedParams).reduce((n, values) => n + values.length, 0)
-
-  const toggleParamValue = (parameterId: number, valueId: number) => {
-    setSelectedParams((prev) => {
-      const current = prev[parameterId] ?? []
-      const next = current.includes(valueId)
-        ? current.filter((id) => id !== valueId)
-        : [...current, valueId]
-      const copy = { ...prev }
-      if (next.length) copy[parameterId] = next
-      else delete copy[parameterId]
-      return copy
-    })
-  }
-
-  const queryKey = JSON.stringify([debounced, container, containersOnly, sort, paramKey])
-
-  useEffect(() => {
-    let cancelled = false
-    api.listThings({
-      search: debounced || undefined,
-      storedIn: container === 'all' ? undefined : container,
-      container: containersOnly ? 'only' : 'all',
-      sort: sort === 'name' ? 'name' : 'id',
-      order: sort === 'new' ? 'desc' : 'asc',
-      p: paramKey ? paramKey.split('&') : undefined,
-    })
-      .then((rows) => {
-        if (!cancelled) setResult({ key: queryKey, things: rows, error: null })
-      })
-      .catch((e: Error) => {
-        if (!cancelled) setResult({ key: queryKey, things: [], error: e.message })
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [queryKey, debounced, container, containersOnly, sort, paramKey])
-
-  const ready = result?.key === queryKey
-  const things = ready && result ? result.things : []
-  const error = ready && result ? result.error : null
-  const loading = !ready
-  const isEmpty = !loading && !error && things.length === 0
-
-  const columns = useMemo<Column<Thing>[]>(() => [
+  const columns = useMemo<Column<Row>[]>(() => [
     {
       title: '',
       width: 64,
-      render: ({ row }) => <Cover thing={row} className={classes.thumb} />,
+      render: ({ row }) => <Cover row={row} className={classes.thumb} />,
     },
     {
       key: 'name',
@@ -105,6 +69,7 @@ export const ThingList = () => {
       render: ({ row }) => (
         <span className={classes.nameCell}>
           <Link className={classes.nameLink} to={`/things/${row.id}`}>{row.name}</Link>
+          {row.local && <span className={classes.badgeLocal}>на телефоне</span>}
           {row.isContainer && <span className={classes.badge}>контейнер</span>}
         </span>
       ),
@@ -125,6 +90,42 @@ export const ThingList = () => {
     },
   ], [])
 
+  // всё из очереди отправилось или убрано — выходим из списка «с телефона»
+  if (localOnly && waiting === 0) return <Navigate to="/" replace />
+
+  const paramKey = Object.entries(selectedParams)
+    .filter(([, values]) => values.length > 0)
+    .map(([parameterId, values]) => `${parameterId}:${values.join(',')}`)
+    .join('&')
+  const activeParamCount = Object.values(selectedParams).reduce((n, values) => n + values.length, 0)
+
+  const toggleParamValue = (parameterId: number, valueId: number) => {
+    setSelectedParams((prev) => {
+      const current = prev[parameterId] ?? []
+      const next = current.includes(valueId)
+        ? current.filter((id) => id !== valueId)
+        : [...current, valueId]
+      const copy = { ...prev }
+      if (next.length) copy[parameterId] = next
+      else delete copy[parameterId]
+      return copy
+    })
+  }
+
+  const things = filterRows(rows, paramKeys, {
+    search: debounced,
+    storedIn: container === 'all' ? undefined : container,
+    containersOnly,
+    sort,
+    params: paramKey || undefined,
+    localOnly,
+  })
+
+  // локальной копии ещё нет (первый запуск на устройстве): ждём сервер или сообщаем, что связи нет
+  const loading = !ready || (snapshot === null && online !== false)
+  const hasSnapshot = snapshot !== null
+  const filtered = debounced !== '' || container !== 'all' || containersOnly || activeParamCount > 0 || localOnly
+
   return (
     <div>
       <div className={classes.toolbar}>
@@ -142,7 +143,7 @@ export const ThingList = () => {
         >
           <option value="all">Все места</option>
           <option value="root">Без контейнера</option>
-          {containers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          {containers.map((c) => <option key={c.id} value={c.id}>{c.local ? `⇡ ${c.name}` : c.name}</option>)}
         </select>
         <label className={classes.checkbox}>
           <input
@@ -163,6 +164,15 @@ export const ThingList = () => {
         >
           Параметры{activeParamCount > 0 ? `: ${activeParamCount}` : ''}
         </button>
+        {waiting > 0 && (
+          <button
+            className={`button ${localOnly ? '' : 'buttonGhost'}`}
+            title="Вещи, созданные на телефоне и ещё не отправленные на сервер"
+            onClick={() => setSearchParams(localOnly ? {} : { local: '1' }, { replace: true })}
+          >
+            На телефоне: {waiting}
+          </button>
+        )}
       </div>
 
       {showParams && (
@@ -198,17 +208,24 @@ export const ThingList = () => {
       )}
 
       {loading && <div className={classes.status}>Загрузка…</div>}
-      {error && <div className={classes.error}>{error}</div>}
 
-      {isEmpty && (
-        <div className={classes.status}>
-          {debounced || container !== 'all' || containersOnly || activeParamCount > 0
-            ? 'Ничего не найдено — попробуйте изменить фильтры'
-            : 'Здесь пока пусто. Добавьте первую вещь кнопкой «＋ Добавить».'}
+      {!loading && !hasSnapshot && (
+        <div className={classes.error}>
+          Нет связи с сервером, а локальной копии на этом устройстве ещё нет. Откройте приложение, когда сервер доступен.
         </div>
       )}
 
-      {!loading && !error && things.length > 0 && (
+      {hasSnapshot && things.length === 0 && (
+        <div className={classes.status}>
+          {!filtered
+            ? 'Здесь пока пусто. Добавьте первую вещь кнопкой «＋ Добавить».'
+            : localOnly
+              ? 'Среди вещей на телефоне ничего не нашлось — попробуйте изменить фильтры'
+              : 'Ничего не найдено — попробуйте изменить фильтры'}
+        </div>
+      )}
+
+      {hasSnapshot && things.length > 0 && (
         <>
           <div className={classes.tableWrap}>
             <Table columns={columns} rows={things} />
@@ -216,10 +233,11 @@ export const ThingList = () => {
           <div className={classes.mobileList}>
             {things.map((thing) => (
               <Link key={thing.id} to={`/things/${thing.id}`} className={classes.mobileRow}>
-                <Cover thing={thing} className={classes.thumb} />
+                <Cover row={thing} className={classes.thumb} />
                 <span className={classes.mobileInfo}>
                   <span className={classes.mobileName}>
                     {thing.name}
+                    {thing.local && <span className={classes.badgeLocal}>на телефоне</span>}
                     {thing.isContainer && <span className={classes.badge}>контейнер</span>}
                   </span>
                   <span className={classes.mobileSub}>

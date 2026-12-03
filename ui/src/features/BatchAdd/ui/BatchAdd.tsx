@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
-import { api, type Thing } from '../../../shared/api'
+import { createThing, useRows, type Row } from '../../../shared/sync'
 import { resizeImage } from '../../../shared/lib/resizeImage'
 import { ParameterEditor, type DraftParameter } from '../../../shared/ui'
 import classes from './styles.module.scss'
@@ -12,17 +12,29 @@ type PendingPhoto = {
   url: string;
 };
 
+type Saved = {
+  id: number;
+  name: string;
+  /** вещь на сервере; иначе — в очереди на телефоне */
+  remote: boolean;
+};
+
 type FormValues = {
   storedIn: string;
   name: string;
   description: string;
 };
 
+const byName = (a: Row, b: Row) => a.name.localeCompare(b.name, 'ru');
+
 let photoSeq = 0;
 
+// Фото сжимаются в браузере и сохраняются вместе с вещью: на сервер, а без связи —
+// в очередь на телефоне. Вещь и её фото уходят оттуда, когда связь появится
 export const BatchAdd = () => {
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
+  const rows = useRows()
 
   const {
     register,
@@ -44,20 +56,14 @@ export const BatchAdd = () => {
     },
   })
 
-  const [containers, setContainers] = useState<Thing[]>([])
+  // в контейнер из очереди можно класть и без связи — вещь тоже уйдёт в очередь
+  const containers = rows.filter((row) => row.isContainer).sort(byName)
   const [photos, setPhotos] = useState<PendingPhoto[]>([])
   const [addingPhotos, setAddingPhotos] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [saved, setSaved] = useState<{ id: number; name: string }[]>([])
+  const [saved, setSaved] = useState<Saved[]>([])
   const [parameters, setParameters] = useState<DraftParameter[]>([])
 
   const photosRef = useRef<PendingPhoto[]>([])
-
-  useEffect(() => {
-    api.listThings({ container: 'only', sort: 'name' })
-      .then(setContainers)
-      .catch((e: Error) => setError(e.message))
-  }, [])
 
   useEffect(() => {
     photosRef.current = photos
@@ -98,27 +104,28 @@ export const BatchAdd = () => {
   }
 
   const onSave = handleSubmit(async ({ name, description, storedIn }) => {
+    const thingName = name.trim()
     try {
-      const thing = await api.createThing({
-        name: name.trim(),
-        description,
-        isContainer: false,
-        storedIn: storedIn === 'none' ? null : Number(storedIn),
-        parameters,
-      })
-      let uploadError: string | null = null
-      try {
-        for (const p of photos) {
-          await api.uploadPhoto(thing.id, p.blob)
-        }
-      } catch (err) {
-        uploadError = `Вещь «${thing.name}» сохранена, но не все фото загрузились (${(err as Error).message}). Недостающие можно добавить на странице вещи.`
-      }
-      setSaved((prev) => [{ id: thing.id, name: thing.name }, ...prev])
+      const thing = await createThing(
+        {
+          name: thingName,
+          description,
+          isContainer: false,
+          storedIn: storedIn === 'none' ? null : Number(storedIn),
+          parameters,
+        },
+        photos.map((p) => p.blob),
+      )
+      setSaved((prev) => [{ id: thing.id, name: thingName, remote: thing.remote }, ...prev])
       resetForNext(photos)
-      if (uploadError) setFormError('root', { message: uploadError })
+      if (thing.photoError) {
+        setFormError('root', {
+          message: `Вещь «${thingName}» сохранена, но не все фото загрузились (${thing.photoError}). Недостающие можно добавить на странице вещи.`,
+        })
+      }
     } catch (err) {
-      // вещь не создана — фото и поля оставляем для повторной попытки
+      // вещь не создана (сервер отклонил) — фото и поля оставляем для повторной попытки;
+      // нет связи сюда не попадает: вещь уже сохранена в очереди на телефоне
       setFormError('root', { message: (err as Error).message })
     }
   })
@@ -128,7 +135,7 @@ export const BatchAdd = () => {
     navigate(storedIn === 'none' ? '/' : `/things/${storedIn}`)
   }
 
-  const formError = error ?? errors.name?.message ?? errors.root?.message
+  const formError = errors.name?.message ?? errors.root?.message
 
   return (
     <form className={classes.page} onSubmit={onSave} noValidate>
@@ -139,7 +146,14 @@ export const BatchAdd = () => {
           <div className={classes.savedCount}>Добавлено за сессию: {saved.length}</div>
           <div className={classes.savedChips}>
             {saved.slice(0, 5).map((s) => (
-              <Link key={s.id} className={classes.chip} to={`/things/${s.id}`}>✓ {s.name}</Link>
+              <Link
+                key={s.id}
+                className={classes.chip}
+                to={`/things/${s.id}`}
+                title={s.remote ? undefined : 'Ещё на телефоне — уйдёт на сервер, когда появится связь'}
+              >
+                {s.remote ? '✓' : '⇡'} {s.name}
+              </Link>
             ))}
           </div>
         </div>
@@ -151,7 +165,7 @@ export const BatchAdd = () => {
         Контейнер
         <select className="input" {...register('storedIn')}>
           <option value="none">— не в контейнере —</option>
-          {containers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          {containers.map((c) => <option key={c.id} value={c.id}>{c.local ? `⇡ ${c.name}` : c.name}</option>)}
         </select>
       </label>
 

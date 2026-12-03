@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- иконка приложения: открытая коробка на фиолетовом фоне шапки.
+       PNG для манифеста и apple-touch-icon растрируются из этого файла -->
+  <rect width="512" height="512" fill="#733690"/>
+  <g transform="translate(256 256) scale(0.9) translate(-256 -256)">
+    <!-- задние створки -->
+    <polygon points="106,225 256,150 256,70 106,145" fill="#e9def5"/>
+    <polygon points="256,150 406,225 406,145 256,70" fill="#ffffff"/>
+    <!-- проём -->
+    <polygon points="256,150 406,225 256,300 106,225" fill="#4b2263"/>
+    <!-- стенки -->
+    <polygon points="106,225 256,300 256,445 106,370" fill="#d8c8ec"/>
+    <polygon points="256,300 406,225 406,370 256,445" fill="#ffffff"/>
+    <!-- передние створки -->
+    <polygon points="406,225 256,300 340,342 490,267" fill="#f3ecfa"/>
+    <polygon points="256,300 106,225 22,267 172,342" fill="#f3ecfa"/>
+  </g>
+</svg>

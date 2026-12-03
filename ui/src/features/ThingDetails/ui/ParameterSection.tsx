@@ -5,13 +5,15 @@ import classes from './styles.module.scss'
 type Props = {
   thingId: number
   parameters: ThingParameter[]
-  onChanged: () => void
+  /** только показать: без добавления и снятия (нет связи с сервером) */
+  readOnly?: boolean
 }
 
 const sameName = (a: string, b: string) => a.toLocaleLowerCase() === b.toLocaleLowerCase()
 
-// Секция страницы вещи: изменения набора сразу уходят на сервер
-export const ParameterSection = ({ thingId, parameters, onChanged }: Props) => {
+// Секция страницы вещи: изменения набора сразу уходят на сервер,
+// локальная копия обновится сама. При ошибке набор остаётся серверным — он из копии и рисуется
+export const ParameterSection = ({ thingId, parameters, readOnly }: Props) => {
   const onChange = async (next: DraftParameter[]) => {
     try {
       // разница с серверным набором: добавленные привязываем, снятые убираем
@@ -28,8 +30,6 @@ export const ParameterSection = ({ thingId, parameters, onChanged }: Props) => {
     } catch (e) {
       alert((e as Error).message)
     }
-    // и при ошибке: перечитываем, чтобы набор вернулся к серверному состоянию
-    onChanged()
   }
 
   return (
@@ -38,6 +38,7 @@ export const ParameterSection = ({ thingId, parameters, onChanged }: Props) => {
       <ParameterEditor
         parameters={parameters.map((p) => ({ name: p.parameterName, value: p.valueName }))}
         onChange={onChange}
+        readOnly={readOnly}
       />
     </section>
   )
