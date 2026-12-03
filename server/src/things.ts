@@ -67,21 +67,6 @@ const getThingDto = (id: number): ThingDto => {
   return toDto(row);
 };
 
-/** Цепочка контейнеров от самого внешнего к непосредственному родителю. */
-const getAncestors = (id: number): { id: number; name: string }[] => {
-  const chain: { id: number; name: string }[] = [];
-  const seen = new Set<number>([id]);
-  let current = getThingRow(id).stored_in;
-  while (current != null && !seen.has(current)) {
-    seen.add(current);
-    const parent = get<ThingRow>('SELECT id, name, stored_in FROM things WHERE id = ?', current);
-    if (!parent) break;
-    chain.push({ id: parent.id, name: parent.name });
-    current = parent.stored_in;
-  }
-  return chain.reverse();
-};
-
 /** Можно ли положить thingId в targetId: цель существует, контейнер, цикла нет. */
 const assertCanBeStoredIn = (thingId: number, targetId: number) => {
   const target = get<ThingRow>('SELECT id, name, is_container FROM things WHERE id = ?', targetId);
@@ -131,64 +116,9 @@ const removePhotoFiles = (fileNames: string[]) => {
 
 export const thingsRouter = Router();
 
-// Список: фильтры storedIn/container — в SQL, поиск и сортировка — в JS
-// (SQLite LIKE нечувствителен к регистру только для ASCII, кириллицу ищем сами)
-thingsRouter.get('/', (req: Request, res: Response) => {
-  const conditions: string[] = [];
-  const params: (null | number)[] = [];
-
-  const { storedIn, container, search, sort, order } = req.query as Record<string, string | undefined>;
-
-  if (storedIn === 'root') {
-    conditions.push('t.stored_in IS NULL');
-  } else if (storedIn !== undefined && storedIn !== '') {
-    conditions.push('t.stored_in = ?');
-    params.push(parseId(storedIn));
-  }
-  if (container === 'only') {
-    conditions.push('t.is_container = 1');
-  }
-
-  // фильтр по параметрам: повторяющиеся query-параметры p=<paramId>:<valueId>[,<valueId>…]
-  // значения одного параметра — ИЛИ, разные параметры — И
-  const pRaw = (req.query as Record<string, string | string[] | undefined>).p;
-  const pEntries = pRaw === undefined ? [] : Array.isArray(pRaw) ? pRaw : [pRaw];
-  for (const entry of pEntries) {
-    const [paramPart, valuesPart, ...rest] = entry.split(':');
-    if (!paramPart || !valuesPart || rest.length > 0) {
-      throw badRequest('Некорректный фильтр параметров');
-    }
-    const paramId = parseId(paramPart);
-    const valueIds = valuesPart.split(',').map((v) => parseId(v));
-    conditions.push(
-      `EXISTS (
-        SELECT 1 FROM thing_parameters tp
-        WHERE tp.thing_id = t.id AND tp.parameter_id = ? AND tp.value_id IN (${valueIds.map(() => '?').join(',')})
-      )`,
-    );
-    params.push(paramId, ...valueIds);
-  }
-
-  const where = conditions.length ? ` WHERE ${conditions.join(' AND ')}` : '';
-  const rows = all<ListRow>(LIST_SELECT + where, ...params);
-
-  let result = rows.map(toDto);
-  if (search) {
-    const q = search.trim().toLowerCase();
-    if (q) {
-      result = result.filter(
-        (t) => t.name.toLowerCase().includes(q) || t.description.toLowerCase().includes(q),
-      );
-    }
-  }
-
-  const cmp = sort === 'name'
-    ? (a: ThingDto, b: ThingDto) => a.name.localeCompare(b.name, 'ru')
-    : (a: ThingDto, b: ThingDto) => a.id - b.id;
-  result.sort(order === 'desc' ? (a, b) => cmp(b, a) : cmp);
-
-  res.json(result);
-});
+// Чтение данных — только снимком (GET /api/snapshot): список с фильтрами, страницей
+// вещи и словарём параметров интерфейс строит по локальной копии, серверных
+// списочных эндпоинтов нет
 
 thingsRouter.post('/', (req: Request, res: Response) => {
   const { name, description, isContainer, storedIn, parameters, clientId } = req.body as Record<string, unknown>;
@@ -247,45 +177,6 @@ thingsRouter.post('/', (req: Request, res: Response) => {
     db.exec('ROLLBACK');
     throw err;
   }
-});
-
-thingsRouter.get('/:id', (req: Request, res: Response) => {
-  const id = parseId(req.params.id as string);
-  const thing = getThingDto(id);
-  const photos = all<{ id: number; item_id: number; file_name: string; description: string }>(
-    'SELECT id, item_id, file_name, description FROM photos WHERE item_id = ? ORDER BY id',
-    id,
-  ).map((p) => ({
-    id: p.id,
-    itemId: p.item_id,
-    fileName: p.file_name,
-    description: p.description ?? '',
-  }));
-  const parameters = all<{
-    parameter_id: number;
-    parameter_name: string;
-    value_id: number;
-    value_name: string;
-  }>(
-    `SELECT tp.parameter_id, p.name AS parameter_name, tp.value_id, pv.name AS value_name
-     FROM thing_parameters tp
-     JOIN parameters p ON p.id = tp.parameter_id
-     JOIN parameter_values pv ON pv.id = tp.value_id
-     WHERE tp.thing_id = ?`,
-    id,
-  ).map((row) => ({
-    parameterId: row.parameter_id,
-    parameterName: row.parameter_name,
-    valueId: row.value_id,
-    valueName: row.value_name,
-  }));
-  // сортировка в JS — COLLATE NOCASE в SQLite не умеет кириллицу
-  parameters.sort((a, b) => a.parameterName.localeCompare(b.parameterName, 'ru'));
-  const children = all<ListRow>(
-    `${LIST_SELECT} WHERE t.stored_in = ? ORDER BY t.name COLLATE NOCASE`,
-    id,
-  ).map(toDto);
-  res.json({ thing, photos, parameters, children, ancestors: getAncestors(id) });
 });
 
 thingsRouter.patch('/:id', (req: Request, res: Response) => {

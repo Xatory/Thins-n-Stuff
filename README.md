@@ -147,19 +147,16 @@ sqlite3 data/db.db .dump > backup.sql       # SQL-дамп
 
 | Метод | Путь | Назначение |
 |---|---|---|
-| GET | `/api/things?search=&storedIn=root\|<id>&container=only&sort=id\|name&order=&p=` | список с фильтрами; `p` можно повторять: `p=<paramId>:<valueId>,<valueId>` — значения одного параметра через ИЛИ, разные параметры через И |
+| GET | `/api/snapshot` | полный снимок данных — единственный способ чтения: `{things, photos, parameters, thingParameters}`; вещи с агрегатами (`storedInName`, `childCount`, `photoCount`, `cover`) |
 | POST | `/api/things` | создать `{name, description, isContainer, storedIn, parameters?, clientId?}`; необязательный `clientId` делает запрос идемпотентным: повтор с тем же значением возвращает уже созданную вещь (200) |
-| GET | `/api/snapshot` | полный снимок для локальной копии: `{things, photos, parameters, thingParameters}` |
-| GET | `/api/things/:id` | вещь + фото + параметры + содержимое + цепочка контейнеров |
 | PATCH | `/api/things/:id` | частичное обновление |
 | DELETE | `/api/things/:id` | удалить (204; 409 если контейнер не пуст) |
 | POST | `/api/things/:id/photos` | загрузить фото (multipart, поле `photo`) |
 | DELETE | `/api/photos/:id` | удалить фото |
-| GET | `/api/parameters` | словарь параметров со значениями |
 | POST | `/api/things/:id/parameters` | назначить параметр `{name, value}` — параметр и значение находятся по имени (без учёта регистра) или создаются; 409 если параметр у вещи уже есть |
 | DELETE | `/api/things/:id/parameters/:parameterId` | снять параметр с вещи (словарь не меняется) |
 
-Поиск регистронезависимый, включая кириллицу (выполняется в JS — `LIKE` в SQLite нечувствителен к регистру только для ASCII; при росте базы стоит перенести в SQL с ICU).
+Поиск, фильтры (по месту, «только контейнеры», по параметрам) и сортировку выполняет интерфейс по локальной копии — серверного списка вещей нет. Поиск регистронезависимый, включая кириллицу.
 
 ## Ограничения MVP
 

@@ -118,7 +118,8 @@ export type Filter = {
 // 1e15 больше любого id сервера
 const orderKey = (row: Row) => (row.local ? 1e15 - row.id : row.id);
 
-/** Поиск, фильтры и сортировка — те же правила, что в GET /api/things на сервере */
+/** Поиск, фильтры и сортировка списка — по локальной копии: серверного списка нет,
+ *  данные приходят снимком (GET /api/snapshot) */
 export const filterRows = (rows: Row[], paramKeys: ParamKeys, filter: Filter): Row[] => {
   let result = rows;
   if (filter.localOnly) result = result.filter((r) => r.local);

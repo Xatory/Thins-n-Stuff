@@ -64,7 +64,8 @@ const getOrCreateValueId = (parameterId: number, name: string): number => {
 
 export const parametersApi = Router();
 
-// Словарь: все параметры со своими значениями (сортировка в JS — та же причина с кириллицей)
+// Словарь: все параметры со своими значениями — уходит клиенту в снимке
+// (сортировка в JS — SQLite не умеет кириллицу без учёта регистра)
 export const listParameters = (): ParameterDto[] => {
   const params = all<ParameterRow>('SELECT id, name FROM parameters');
   const values = all<ValueRow>('SELECT id, parameter_id, name FROM parameter_values');
@@ -81,10 +82,6 @@ export const listParameters = (): ParameterDto[] => {
     .map((p): ParameterDto => ({ id: p.id, name: p.name, values: (byParameter.get(p.id) ?? []).sort(byName) }))
     .sort(byName);
 };
-
-parametersApi.get('/parameters', (_req: Request, res: Response) => {
-  res.json(listParameters());
-});
 
 // Назначить вещи параметр со значением; параметр и значение находятся по имени
 // (без учёта регистра) или создаются
